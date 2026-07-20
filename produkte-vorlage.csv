@@ -1,0 +1,6 @@
+Typ,SKU,Name,Kategorien,Beschreibung,Attribut1_Name,Attribut1_Werte,Preis_2ml,Preis_5ml,Preis_10ml,Preis_Flacon,Flacon_ml,Maison
+variable,SD-001,Ombre Noire,Oriental,"Rauchiger Oud, schwarze Vanille, Leder.",Größe,"2ml, 5ml, 10ml, Flacon 50ml",9,21,38,210,50,Maison Verrier
+variable,SD-002,Fleur de Nuit,Floral,"Tuberose, Jasmin, weißer Moschus.",Größe,"2ml, 5ml, 10ml, Flacon 50ml",8,18,32,175,50,Atelier Sabine
+variable,SD-003,Cèdre Impérial,Holzig,"Zedernholz, Iris, Ambergris.",Größe,"2ml, 5ml, 10ml, Flacon 50ml",10,23,41,230,50,Rousseau & Fils
+variable,SD-004,,,,Größe,"2ml, 5ml, 10ml, Flacon 50ml",,,,,50,
+variable,SD-005,,,,Größe,"2ml, 5ml, 10ml, Flacon 50ml",,,,,50,

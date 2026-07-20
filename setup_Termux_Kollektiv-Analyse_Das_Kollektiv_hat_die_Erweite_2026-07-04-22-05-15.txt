@@ -1,0 +1,348 @@
+# Aufbau eines virtuellen Rust-Kernel-Entwicklungsumfelds in Termux mit QEMU und Timer-Unterstützung.
+pkg update -y && pkg upgrade -y
+pkg install -y rust clang binutils nasm mtools qemu-system-x86-64-headless git python
+
+# Erstelle das Projektverzeichnis
+mkdir -p "$HOME/tywin_hybrid_os"
+cd "$HOME/tywin_hybrid_os"
+
+# Initialisiere ein neues Rust-Projekt für den Kernel
+cargo new --bin kernel
+rm kernel/src/main.rs # Entferne die Standard-main.rs
+
+# Erstelle die .cargo/config.toml für Cross-Compilierung
+mkdir -p .cargo
+cat > .cargo/config.toml <<'EOF'
+[unstable]
+build-std-features = ["compiler-builtins-mem"]
+build-std = ["core", "compiler_builtins"]
+
+[build]
+target = "x86_64-unknown-none"
+
+[target.'cfg(target_os = "none")']
+runner = "qemu-system-x86_64 -cdrom tywin_hybrid.img -serial stdio -smp 1 -display none"
+EOF
+
+# Erstelle die x86_64-unknown-none.json Target-Definition
+cat > x86_64-unknown-none.json <<'EOF'
+{
+  "llvm-target": "x86_64-unknown-none",
+  "data-layout": "e-m:e-i64:64-f80:128-n8:16:32:64-S128",
+  "arch": "x86_64",
+  "os": "none",
+  "executables": true,
+  "relocation-model": "static",
+  "code-model": "medium",
+  "disable-redzone": true,
+  "features": "-mmx,-sse,+soft-float",
+  "panic-strategy": "abort",
+  "default-linker-flavor": "ld.lld",
+  "pre-link-args": {
+    "ld.lld": [
+      "-z", "max-page-size=0x1000"
+    ]
+  }
+}
+EOF
+
+# Füge die neue Target-Definition zu Cargo hinzu
+rustup target add x86_64-unknown-none --toolchain stable
+
+# Aktualisiere kernel/Cargo.toml mit den Kernel-spezifischen Abhängigkeiten
+cat > kernel/Cargo.toml <<'EOF'
+[package]
+name = "kernel"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+bootloader = { version = "0.9.23", optional = true }
+spin = "0.9.8"
+lazy_static = { version = "1.4.0", features = ["spin_no_std"] }
+x86_64 = "0.14.10"
+uart_16550 = "0.2.10"
+volatile = "0.3.0"
+pic8259_simple = "0.2.0" # Für PIC-Interaktion
+EOF
+
+# Ersetze kernel/src/main.rs mit dem Rust-Kernel-Code (Phoenix-Teil)
+cat > kernel/src/main.rs <<'EOF'
+#![no_std]
+#![no_main]
+#![feature(abi_x86_interrupt)]
+#![feature(alloc_error_handler)]
+
+use core::panic::PanicInfo;
+use x86_64::structures::gdt::{GlobalDescriptorTable, Descriptor};
+use x86_64::structures::tss::TaskStateSegment;
+use x86_64::VirtAddr;
+use x86_64::registers::segmentation::SegmentSelector;
+use x86_64::instructions::segmentation::{set_cs, Segment};
+use x86_64::instructions::tables::load_tss;
+use lazy_static::lazy_static;
+use spin::Mutex;
+use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame};
+use x86_64::instructions::interrupts;
+use core::sync::atomic::{AtomicU64, Ordering};
+use uart_16550::SerialPort;
+use volatile::Volatile;
+use pic8259_simple::ChainedPics;
+
+// ============================================================
+// C-Treiber Interop (Tywin-Teil)
+// ============================================================
+extern "C" {
+    fn c_fb_draw_pixel(x: u32, y: u32, color: u32);
+    fn c_uart_putc(c: u8); // Geändert zu u8 für Rust-Kompatibilität
+    fn pit_init(frequency: u16); // PIT Initialisierung
+    fn timer_irq_asm_wrapper(); // ASM Wrapper für Timer IRQ
+}
+
+// ============================================================
+// VGA (Bildschirmausgabe)
+// ============================================================
+const VGA_BUFFER_ADDR: usize = 0xb8000;
+const BUFFER_HEIGHT: usize = 25;
+const BUFFER_WIDTH: usize = 80;
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Color {
+    Black = 0x0, Blue = 0x1, Green = 0x2, Cyan = 0x3, Red = 0x4, Magenta = 0x5, Brown = 0x6,
+    LightGray = 0x7, DarkGray = 0x8, LightBlue = 0x9, LightGreen = 0xA, LightCyan = 0xB,
+    LightRed = 0xC, Pink = 0xD, Yellow = 0xE, White = 0xF,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+struct ColorCode(u8);
+
+impl ColorCode {
+    fn new(foreground: Color, background: Color) -> ColorCode {
+        ColorCode((background as u8) << 4 | (foreground as u8))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+struct ScreenChar {
+    ascii_character: u8,
+    color_code: ColorCode,
+}
+
+#[repr(transparent)]
+struct VgaBuffer {
+    chars: [[Volatile<ScreenChar>; BUFFER_WIDTH]; BUFFER_HEIGHT],
+}
+
+struct Writer {
+    column_position: usize,
+    color_code: ColorCode,
+    buffer: &'static mut VgaBuffer,
+}
+
+impl Writer {
+    pub fn write_byte(&mut self, byte: u8) {
+        match byte {
+            b'\n' => self.new_line(),
+            b'\r' => self.column_position = 0,
+            byte => {
+                if self.column_position >= BUFFER_WIDTH {
+                    self.new_line();
+                }
+
+                let row = BUFFER_HEIGHT - 1;
+                let col = self.column_position;
+
+                let color_code = self.color_code;
+                self.buffer.chars[row][col].write(ScreenChar {
+                    ascii_character: byte,
+                    color_code,
+                });
+                self.column_position += 1;
+            }
+        }
+    }
+
+    pub fn write_string(&mut self, s: &str) {
+        for byte in s.bytes() {
+            match byte {
+                0x20..=0x7e | b'\n' | b'\r' => self.write_byte(byte),
+                _ => self.write_byte(0xfe),
+            }
+        }
+    }
+
+    fn new_line(&mut self) {
+        for row in 1..BUFFER_HEIGHT {
+            for col in 0..BUFFER_WIDTH {
+                let character = self.buffer.chars[row][col].read();
+                self.buffer.chars[row - 1][col].write(character);
+            }
+        }
+        self.clear_row(BUFFER_HEIGHT - 1);
+        self.column_position = 0;
+    }
+
+    fn clear_row(&mut self, row: usize) {
+        let blank = ScreenChar {
+            ascii_character: b' ',
+            color_code: self.color_code,
+        };
+        for col in 0..BUFFER_WIDTH {
+            self.buffer.chars[row][col].write(blank);
+        }
+    }
+
+    pub fn clear_screen(&mut self) {
+        for row in 0..BUFFER_HEIGHT {
+            self.clear_row(row);
+        }
+        self.column_position = 0;
+    }
+}
+
+lazy_static! {
+    pub static ref VGA_WRITER: Mutex<Writer> = Mutex::new(Writer {
+        column_position: 0,
+        color_code: ColorCode::new(Color::LightGreen, Color::Black),
+        buffer: unsafe { &mut *(VGA_BUFFER_ADDR as *mut VgaBuffer) },
+    });
+}
+
+macro_rules! vga_print {
+    ($($arg:tt)*) => ($crate::vga_print_format!(core::format_args!($($arg)*)));
+}
+
+macro_rules! vga_print_format {
+    ($args:expr) => {{
+        use core::fmt::Write;
+        VGA_WRITER.lock().write_fmt($args).unwrap();
+    }};
+}
+
+impl core::fmt::Write for Writer {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        self.write_string(s);
+        Ok(())
+    }
+}
+
+// ============================================================
+// SERIELLE AUSGABE (für Debugging)
+// ============================================================
+lazy_static! {
+    static ref SERIAL1: Mutex<SerialPort> = {
+        let mut serial_port = unsafe { SerialPort::new(0x3F8) };
+        serial_port.init();
+        Mutex::new(serial_port)
+    };
+}
+
+macro_rules! serial_print {
+    ($($arg:tt)*) => ($crate::serial_print_format!(core::format_args!($($arg)*)));
+}
+
+macro_rules! serial_print_format {
+    ($args:expr) => {{
+        use core::fmt::Write;
+        SERIAL1.lock().write_fmt($args).expect("Printing to serial failed");
+    }};
+}
+
+impl core::fmt::Write for SerialPort {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        for byte in s.bytes() {
+            self.send(byte);
+        }
+        Ok(())
+    }
+}
+
+// ============================================================
+// GDT & TSS (Task State Segment)
+// ============================================================
+lazy_static! {
+    static ref TSS: TaskStateSegment = {
+        let mut tss = TaskStateSegment::new();
+        tss.privilege_stack_table[0] = {
+            const STACK_SIZE: usize = 4096 * 5;
+            static mut STACK: [u8; STACK_SIZE] = [0; STACK_SIZE];
+
+            let stack_start = VirtAddr::from_ptr(unsafe { &STACK });
+            let stack_end = stack_start + STACK_SIZE;
+            stack_end
+        };
+        tss
+    };
+}
+
+lazy_static! {
+    static ref GDT: (GlobalDescriptorTable, SegmentSelector) = {
+        let mut gdt = GlobalDescriptorTable::new();
+        let code_selector = gdt.add_entry(Descriptor::kernel_code_segment());
+        let tss_selector = gdt.add_entry(Descriptor::tss_segment(&TSS));
+        (gdt, code_selector)
+    };
+}
+
+fn init_gdt() {
+    GDT.0.load();
+    unsafe {
+        set_cs(GDT.1);
+        load_tss(GDT.1); // TSS-Selector ist derselbe wie Code-Selector in diesem Beispiel, muss korrigiert werden
+                         // Korrektur: TSS-Selector muss der zweite Eintrag in GDT sein
+        let (_gdt, code_selector) = &*GDT; // GDT ist ein Tuple, erster Element ist die GDT, zweiter der Code Selector
+        let tss_selector = SegmentSelector::new(1, x86_64::PrivilegeLevel::Ring0); // Annahme: TSS ist der zweite Eintrag (Index 1)
+        load_tss(tss_selector);
+    }
+}
+
+// ============================================================
+// IDT (Interrupt Descriptor Table)
+// ============================================================
+pub const PIC_1_OFFSET: u8 = 0x20;
+pub const PIC_2_OFFSET: u8 = 0x28;
+
+pub static PICS: spin::Mutex<ChainedPics> =
+    spin::Mutex::new(unsafe { ChainedPics::new(PIC_1_OFFSET, PIC_2_OFFSET) });
+
+#[derive(Debug, Clone, Copy)]
+#[repr(u8)]
+pub enum InterruptIndex {
+    Timer = PIC_1_OFFSET,
+    Keyboard = PIC_1_OFFSET + 1,
+}
+
+lazy_static! {
+    static ref IDT: InterruptDescriptorTable = {
+        let mut idt = InterruptDescriptorTable::new();
+        idt.breakpoint.set_handler_fn(breakpoint_handler);
+        unsafe {
+            idt[InterruptIndex::Timer.as_usize()]
+                .set_handler_fn(timer_interrupt_handler_wrapper) // Verwende den Wrapper
+                .set_present(true)
+                .set_privilege_level(x86_64::PrivilegeLevel::Ring0)
+                .set_stack_index(0); // Verwende IST 0 für Timer-Interrupt
+        }
+        idt
+    };
+}
+
+extern "x86-interrupt" fn breakpoint_handler(stack_frame: &mut InterruptStackFrame) {
+    serial_print!("EXCEPTION: BREAKPOINT\r\n{:#?}\r\n", stack_frame);
+    vga_print!("EXCEPTION: BREAKPOINT\n");
+}
+
+// C-Handler für den Timer-Interrupt, wird vom ASM-Wrapper aufgerufen
+#[no_mangle]
+pub extern "C" fn timer_handler() {
+    // Hier können wir nun Rust-Code ausführen
+    static mut TICKS: u64 = 0;
+    unsafe {
+        TICKS += 1;
+        if TICKS % 100 == 0 { // Alle 100 Ticks (1 Sekunde bei 100Hz)
+            serial_print!("Kernel Tick: {}\r\n", TICKS);
+            vga_print!("TICK: {}\n",

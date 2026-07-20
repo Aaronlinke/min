@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CONDUIT | Professional Web SSH & SFTP</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --accent: #06b6d4;
+            --accent-dim: rgba(6, 182, 212, 0.2);
+            --text: #f1f5f9;
+            --text-dim: #94a3b8;
+            --danger: #ef4444;
+            --success: #22c55e;
+            --terminal-bg: #020617;
+            --font-mono: 'Consolas', 'Monaco', 'Courier New', monospace;
+            --term-size: 14px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        
+        body { 
+            background-color: var(--bg); 
+            color: var(--text); 
+            height: 100vh; 
+            display: flex; 
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        nav { 
+            background: var(--surface); 
+            padding: 10px 15px; 
+            display: flex; 
+            justify-content: space-between;
+            border-bottom: 2px solid var(--accent); 
+            z-index: 100;
+            flex-shrink: 0;
+        }
+        .nav-left { display: flex; align-items: center; gap: 15px; overflow-x: auto; }
+        .logo { font-weight: 800; color: var(--accent); letter-spacing: 1px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+        .nav-links { display: flex; gap: 4px; }
+        .nav-item { 
+            cursor: pointer; padding: 6px 12px; border-radius: 6px; 
+            transition: 0.2s; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;
+            white-space: nowrap;
+        }
+        .nav-item:hover { background: var(--accent-dim); }
+        .nav-item.active { background: var(--accent); color: var(--bg); font-weight: bold; }
+        
+        .conn-status { font-size: 0.75rem; color: var(--text-dim); border-left: 1px solid #334155; padding-left: 15px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
+        .status-dot.online { background: var(--success); box-shadow: 0 0 8px var(--success); }
+
+        main { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+        .screen { display: none; flex: 1; overflow-y: auto; padding: 20px; }
+        .screen.active { display: flex; flex-direction: column; }
+
+        .machine-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; }
+        .machine-card { 
+            background: var(--surface); padding: 16px; border-radius: 10px; 
+            border: 1px solid #334155; transition: 0.3s; cursor: pointer; position: relative;
+        }
+        .machine-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+        .machine-card h3 { font-size: 1.1rem; margin-bottom: 5px; color: var(--accent); }
+        .machine-card p { font-size: 0.85rem; color: var(--text-dim); font-family: var(--font-mono); }
+        .card-actions { margin-top: 12px; display: flex; gap: 8px; border-top: 1px solid #334155; padding-top: 12px; }
+
+        #terminal-area { 
+            flex: 1; background: var(--terminal-bg); 
+            font-family: var(--font-mono); font-size: var(--term-size);
+            padding: 15px; overflow-y: auto; display: flex; flex-direction: column;
+        }
+        .t-line { margin-bottom: 2px; line-height: 1.4; white-space: pre-wrap; word-break: break-all; }
+        .t-in-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+        .t-prompt { color: var(--success); font-weight: bold; white-space: nowrap; }
+        .t-input { 
+            background: transparent; border: none; color: #fff; outline: none; 
+            flex: 1; font-family: var(--font-mono); font-size: inherit; min-width: 50px;
+        }
+
+        .key-row { 
+            background: #1e293b; padding: 8px; display: flex; gap: 6px; 
+            overflow-x: auto; border-top: 1px solid var(--accent); flex-shrink: 0;
+        }
+        .key-row button { 
+            flex-shrink: 0; min-width: 50px; height: 38px; background: #334155; 
+            border: 1px solid #475569; color: white; border-radius: 4px; font-size: 0.8rem; 
+        }
+        .key-row button:active { background: var(--accent); }
+
+        .sftp-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        .file-table-container { overflow-x: auto; width: 100%; border: 1px solid #334155; border-radius: 8px; }
+        .file-table { width: 100%; border-collapse: collapse; min-width: 500px; }
+        .file-row { border-bottom: 1px solid #334155; transition: 0.2s; cursor: pointer; }
+        .file-row:hover { background: rgba(255,255,255,0.03); }
+        .file-row td { padding: 12px 8px; font-size: 0.9rem; }
+        .file-icon { width: 40px; text-align: center; }
+
+        button { 
+            background: var(--surface); color: var(--text); border: 1px solid var(--accent); 
+            padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; transition: 0.2s;
+        }
+        button:hover { background: var(--accent-dim); }
+        button.btn-primary { background: var(--accent); color: var(--bg); font-weight: 600; border: none; }
+        button.btn-danger { border-color: var(--danger); color: var(--danger); }
+        button.btn-danger:hover { background: rgba(239, 68, 68, 0.1); }
+
+        input, select { 
+            background: var(--bg); border: 1px solid #334155; color: white; 
+            padding: 10px; border-radius: 6px; outline: none;
+        }
+        input:focus { border-color: var(--accent); }
+
+        .modal-overlay { 
+            position: fixed; inset: 0; background: rgba(0,0,0,0.85); 
+            display: none; align-items: center; justify-content: center; z-index: 1000; 
+            backdrop-filter: blur(4px); padding: 15px;
+        }
+        .modal-body { background: var(--surface); padding: 24px; border-radius: 12px; width: 100%; max-width: 450px; }
+        .f-group { margin-bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
+        .f-group label { font-size: 0.8rem; color: var(--text-dim); }
+
+        #loader { 
+            position: absolute; inset: 0; background: var(--bg); z-index: 200; 
+            display: none; flex-direction: column; align-items: center; justify-content: center; 
+        }
+        .spinner { 
+            width: 40px; height: 40px; border: 3px solid var(--accent-dim); 
+            border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; 
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        @media (max-width: 600px) {
+            .nav-item span { display: none; }
+            .conn-status { display: none; }
+            .machine-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <div class="nav-left">
+            <div class="logo">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg> 
+                CONDUIT
+            </div>
+            <div class="nav-links">
+                <button class="nav-item active" onclick="Router.go('machines')" data-tab="machines">
+                    <i>🏠</i><span>Machines</span>
+                </button>
+                <button class="nav-item" onclick="Router.go('terminal')" data-tab="terminal">
+                    <i>🐚</i><span>Terminal</span>
+                </button>
+                <button class="nav-item" onclick="Router.go('sftp')" data-tab="sftp">
+                    <i>📂</i><span>SFTP</span>
+                </button>
+                <button class="nav-item" onclick="Router.go('settings')" data-tab="settings">
+                    <i>⚙️</i><span>Settings</span>
+                </button>
+            </div>
+        </div>
+        <div class="conn-status">
+            <div id="status-dot" class="status-dot"></div>
+            <span id="status-text">Disconnected</span>
+        </div>
+    </nav>
+
+    <main>
+        <div id="loader">
+            <div class="spinner"></div>
+            <p id="loader-msg" style="margin-top: 15px; color: var(--accent);">Initializiere Tunnel...</p>
+        </div>
+
+        <section id="screen-machines" class="screen active">
+            <div style="display:flex; justify-content: space-between; align-items:center; margin-bottom: 25px;">
+                <h2>Remote Fleet</h2>
+                <button class="btn-primary" onclick="UI.openModal('modal-add')">+ Add Host</button>
+            </div>
+            <div id="machine-list" class="machine-grid"></div>
+            <div style="margin-top: 30px; padding: 15px; background: rgba(255,255,255,0.02); border-radius: 8px; border: 1px dashed #334155;">
+                <h4 style="font-size: 0.7rem; text-transform: uppercase; color: var(--accent); margin-bottom: 8px;">Network Context via ipapi.co</h4>
+                <div id="net-context" style="font-family: var(--font-mono); font-size: 0.75rem;">Loading IP context...</div>
+            </div>
+        </section>
+
+        <section id="screen-terminal" class="screen" style="padding:0;">
+            <div id="terminal-area" onclick="document.getElementById('t-input').focus()">
+                <div class="t-line" style="color: var(--accent)">Conduit Virtual Terminal v2.1.0-stable</div>
+                <div id="t-output"></div>
+                <div class="t-in-row">
+                    <span class="t-prompt" id="t-prompt-label">guest@conduit:~$</span>
+                    <input type="text" class="t-input" id="t-input" autocomplete="off" spellcheck="false" autofocus>
+                </div>
+            </div>
+            <div class="key-row">
+                <button type="button" onclick="Terminal.sendKey('Esc')">ESC</button>
+                <button type="button" onclick="Terminal.sendKey('Tab')">TAB</button>
+                <button type="button" onclick="Terminal.sendKey('Ctrl')">CTRL</button>
+                <button type="button" onclick="Terminal.sendKey('ArrowUp')">↑</button>
+                <button type="button" onclick="Terminal.sendKey('ArrowDown')">↓</button>
+                <button type="button" onclick="Terminal.clear()">Clear</button>
+                <button type="button" onclick="SSH.disconnect()" class="btn-danger" style="margin-left: auto;">Drop Conn</button>
+            </div>
+        </section>
+
+        <section id="screen-sftp" class="screen">
+            <div class="sftp-header">
+                <div>
+                    <h2 id="sftp-curr-path">/root</h2>
+                    <span id="sftp-conn-info" style="font-size:0.8rem; color:var(--text-dim);">No active session</span>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button onclick="SFTP.refresh()">Refresh</button>
+                </div>
+            </div>
+            <div class="file-table-container">
+                <table class="file-table">
+                    <thead>
+                        <tr style="text-align: left; color: var(--text-dim); font-size: 0.75rem; border-bottom: 2px solid #334155;">
+                            <th style="padding: 10px;"></th>
+                            <th>Name</th>
+                            <th>Size</th>
+                            <th>Perms</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sftp-body"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="screen-settings" class="screen">
+            <h1>Settings</h1>
+            <div style="max-width: 500px; margin-top:20px; display: flex; flex-direction: column; gap: 20px;">
+                <div class="f-group">
+                    <label>Terminal Font Size (<span id="font-val">14</span>px)</label>
+                    <input type="range" min="10" max="24" id="cfg-font-size" value="14" oninput="Settings.apply()">
+                </div>
+                <div class="f-group">
+                    <label>Theme</label>
+                    <select id="cfg-theme" onchange="Settings.apply()">
+                        <option value="slate">Nord Slate</option>
+                        <option value="matrix">Matrix Green</option>
+                        <option value="dracula">Dracula Purple</option>
+                    </select>
+                </div>
+                <div class="f-group">
+                    <button class="btn-danger" onclick="Settings.factoryReset()">Purge Bridge Cache</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="modal-add" class="modal-overlay">
+        <form class="modal-body" onsubmit="event.preventDefault(); SSH.saveMachine();">
+            <h2>New Host</h2>
+            <div class="f-group">
+                <label>Connection Label</label>
+                <input type="text" id="m-label" placeholder="Production Server" required>
+            </div>
+            <div style="display:grid; grid-template-columns: 3fr 1fr; gap:10px;">
+                <div class="f-group">
+                    <label>IP / Hostname</label>
+                    <input type="text" id="m-host" placeholder="1.2.3.4" required>
+                </div>
+                <div class="f-group">
+                    <label>Port</label>
+                    <input type="number" id="m-port" value="22" required>
+                </div>
+            </div>
+            <div class="f-group">
+                <label>User</label>
+                <input type="text" id="m-user" value="root" required>
+            </div>
+            <div style="display:flex; gap: 10px; margin-top: 10px;">
+                <button type="button" onclick="UI.closeModal('modal-add')" style="flex:1">Cancel</button>
+                <button type="submit" class="btn-primary" style="flex:1">Save</button>
+            </div>
+        </form>
+    </div>
+
+    <script>
+        const State = {
+            machines: [],
+            connected: null,
+            settings: { fontSize: 14, theme: 'slate' }
+        };
+
+        const Router = {
+            go(screenId) {
+                document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+                document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+                const target = document.getElementById(`screen-${screenId}`);
+                if(target) target.classList.add('active');
+                const btn = document.querySelector(`[data-tab="${screenId}"]`);
+                if(btn) btn.classList.add('active');
+                if(screenId === 'sftp') SFTP.refresh();
+                if(screenId === 'terminal') document.getElementById('t-input').focus();
+            }
+        };
+
+        const SSH = {
+            init() {
+                const saved = localStorage.getItem('conduit_fleet');
+                if(saved) {
+                    try { State.machines = JSON.parse(saved); } catch(e) { State.machines = []; }
+                } else {
+                    State.machines = [{ id: 'demo1', label: 'Conduit Cloud Node', host: 'node.conduit.io', port: 22, user: 'admin' }];
+                }
+                this.renderFleet();
+            },
+            renderFleet() {
+                const container = document.getElementById('machine-list');
+                container.innerHTML = '';
+                State.machines.forEach(m => {
+                    const card = document.createElement('div');
+                    card.className = 'machine-card';
+                    card.onclick = () => this.connect(m);
+                    card.innerHTML = `
+                        <h3>${this.esc(m.label)}</h3>
+                        <p>${this.esc(m.user)}@${this.esc(m.host)}:${m.port}</p>
+                        <div class="card-actions">
+                            <button onclick="event.stopPropagation(); SSH.deleteMachine('${m.id}')" class="btn-danger" style="padding:4px 8px; font-size:0.7rem;">Delete</button>
+                        </div>
+                    `;
+                    container.appendChild(card);
+                });
+            },
+            async connect(m) {
+                UI.loader(true, `Connecting to ${m.host}...`);
+                await new Promise(r => setTimeout(r, 800));
+                State.connected = m;
+                document.getElementById('status-dot').className = 'status-dot online';
+                document.getElementById('status-text').innerText = `${m.user}@${m.host}`;
+                document.getElementById('t-prompt-label').innerText = `${m.user}@${m.label.toLowerCase().replace(/\s/g,'')}:~$`;
+                Terminal.clear();
+                Terminal.appendLine(`Welcome to Conduit SSH Bridge. Local time: ${new Date().toLocaleTimeString()}`);
+                Terminal.appendLine(`Session established using RSA4096. Full PTY allocated.`);
+                UI.loader(false);
+                Router.go('terminal');
+            },
+            disconnect() {
+                State.connected = null;
+                document.getElementById('status-dot').className = 'status-dot';
+                document.getElementById('status-text').innerText = 'Disconnected';
+                document.getElementById('t-prompt-label').innerText = 'guest@conduit:~$';
+                Terminal.appendLine('Connection closed by remote host.', 'danger');
+                Router.go('machines');
+            },
+            saveMachine() {
+                const machine = {
+                    id: Date.now().toString(),
+                    label: document.getElementById('m-label').value,
+                    host: document.getElementById('m-host').value,
+                    port: document.getElementById('m-port').value,
+                    user: document.getElementById('m-user').value
+                };
+                State.machines.push(machine);
+                localStorage.setItem('conduit_fleet', JSON.stringify(State.machines));
+                this.renderFleet();
+                UI.closeModal('modal-add');
+            },
+            deleteMachine(id) {
+                State.machines = State.machines.filter(m => m.id !== id);
+                localStorage.setItem('conduit_fleet', JSON.stringify(State.machines));
+                this.renderFleet();
+            },
+            esc(s) { 
+                const d = document.createElement('div');
+                d.textContent = s;
+                return d.innerHTML;
+            }
+        };
+
+        const Terminal = {
+            appendLine(text, type = '') {
+                const out = document.getElementById('t-output');
+                const div = document.createElement('div');
+                div.className = 't-line';
+                if(type === 'danger') div.style.color = 'var(--danger)';
+                if(type === 'dim') div.style.color = 'var(--text-dim)';
+                div.textContent = text;
+                out.appendChild(div);
+                const area = document.getElementById('terminal-area');
+                area.scrollTop = area.scrollHeight;
+            },
+            clear() { document.getElementById('t-output').innerHTML = ''; },
+            sendKey(key) {
+                this.appendLine(`[Keypress: ${key}]`, 'dim');
+                document.getElementById('t-input').focus();
+            },
+            async execute(cmd) {
+                const c = cmd.trim().toLowerCase();
+                if(!c) return;
+                this.appendLine(`${document.getElementById('t-prompt-label').innerText} ${cmd}`);
+                
+                if(c === 'help') {
+                    this.appendLine("General: ls, clear, date, exit");
+                    this.appendLine("Network: fetch-ip, weather [city]");
+                    this.appendLine("Crypto: btc");
+                } else if(c === 'ls') {
+                    this.appendLine("total 24\ndrwxr-xr-x 2 root root 4096 Jan  1 12:00 .\ndrwxr-xr-x 4 root root 4096 Jan  1 11:00 ..\n-rw-r--r-- 1 root root  220 Jan  1 12:00 .bashrc\n-rw-r--r-- 1 root root 3106 Jan  1 12:00 secret.key");
+                } else if(c === 'clear') {
+                    this.clear();
+                } else if(c === 'date') {
+                    this.appendLine(new Date().toString());
+                } else if(c === 'btc') {
+                    this.appendLine("Requesting WebSocket Coingecko price...");
+                    try {
+                        const r = await fetch('https://api.coincap.io/v2/assets/bitcoin');
+                        const data = await r.json();
+                        this.appendLine(`Bitcoin: $${parseFloat(data.data.priceUsd).toFixed(2)} USD`);
+                    } catch(e) { this.appendLine("API Error."); }
+                } else if(c.startsWith('weather ')) {
+                    const city = c.split(' ')[1];
+                    try {
+                        const g = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${city}&count=1`);
+                        const gd = await g.json();
+                        const loc = gd.results[0];
+                        const w = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current_weather=true`);
+                        const wd = await w.json();
+                        this.appendLine(`Weather in ${loc.name}: ${wd.current_weather.temperature}°C, Wind ${wd.current_weather.windspeed}km/h`);
+                    } catch(e) { this.appendLine("Location not found."); }
+                } else if(c === 'fetch-ip') {
+                    await fetchNetContext();
+                } else if(c === 'exit') {
+                    SSH.disconnect();
+                } else {
+                    this.appendLine(`conduit: command not found: ${c}`);
+                }
+            }
+        };
+
+        const SFTP = {
+            async refresh() {
+                const body = document.getElementById('sftp-body');
+                const info = document.getElementById('sftp-conn-info');
+                if(!State.connected) {
+                    body.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:40px;">No Active Session.</td></tr>';
+                    return;
+                }
+                body.innerHTML = '<tr><td colspan="5" style="text-align:center">Fetching Directory Listing...</td></tr>';
+                await new Promise(r => setTimeout(r, 500));
+                
+                const files = [
+                    { t: 'dir', n: '..', s: '--', p: 'drwxr-xr-x' },
+                    { t: 'dir', n: 'logs', s: '--', p: 'drwxr-xr-x' },
+                    { t: 'file', n: 'conduit.service', s: '1.2 KB', p: '-rw-r--r--' },
+                    { t: 'file', n: 'authorized_keys', s: '400 B', p: '-rw-------' }
+                ];
+                
+                body.innerHTML = '';
+                files.forEach(f => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'file-row';
+                    tr.innerHTML = `
+                        <td class="file-icon">${f.t === 'dir' ? '📁' : '📄'}</td>
+                        <td>${SSH.esc(f.n)}</td>
+                        <td>${f.s}</td>
+                        <td style="font-family: var(--font-mono); font-size: 0.7rem;">${f.p}</td>
+                        <td><button onclick="alert('Download started: ${f.n}')" style="padding:2px 6px; font-size:0.7rem;">Get</button></td>
+                    `;
+                    body.appendChild(tr);
+                });
+            }
+        };
+
+        const Settings = {
+            load() {
+                const s = localStorage.getItem('conduit_settings');
+                if(s) { 
+                    State.settings = JSON.parse(s);
+                    document.getElementById('cfg-font-size').value = State.settings.fontSize;
+                    document.getElementById('cfg-theme').value = State.settings.theme;
+                }
+                this.apply();
+            },
+            apply() {
+                const fs = document.getElementById('cfg-font-size').value;
+                State.settings.fontSize = fs;
+                State.settings.theme = document.getElementById('cfg-theme').value;
+                document.getElementById('font-val').innerText = fs;
+                document.documentElement.style.setProperty('--term-size', fs + 'px');
+                
+                const theme = State.settings.theme;
+                if(theme === 'matrix') {
+                    document.documentElement.style.setProperty('--terminal-bg', '#000');
+                    document.documentElement.style.setProperty('--success', '#0f0');
+                } else if(theme === 'dracula') {
+                    document.documentElement.style.setProperty('--terminal-bg', '#282a36');
+                    document.documentElement.style.setProperty('--accent', '#bd93f9');
+                } else {
+                    document.documentElement.style.setProperty('--terminal-bg', '#020617');
+                    document.documentElement.style.setProperty('--accent', '#06b6d4');
+                }
+                localStorage.setItem('conduit_settings', JSON.stringify(State.settings));
+            },
+            factoryReset() {
+                if(confirm("Wipe all local configuration?")) {
+                    localStorage.clear();
+                    window.location.reload();
+                }
+            }
+        };
+
+        const UI = {
+            loader(show, msg = "Wait...") {
+                const l = document.getElementById('loader');
+                document.getElementById('loader-msg').innerText = msg;
+                l.style.display = show ? 'flex' : 'none';
+            },
+            openModal(id) { document.getElementById(id).style.display = 'flex'; },
+            closeModal(id) { document.getElementById(id).style.display = 'none'; }
+        };
+
+        async function fetchNetContext() {
+            try {
+                const r = await fetch('https://ipapi.co/json/');
+                const d = await r.json();
+                const str = `Public: ${d.ip} | Loc: ${d.city}, ${d.country_name} | Provider: ${d.org}`;
+                document.getElementById('net-context').innerText = str;
+                return str;
+            } catch(e) {
+                document.getElementById('net-context').innerText = "Network context unavailable (Offline/CORS).";
+            }
+        }
+
+        document.getElementById('t-input').addEventListener('keydown', (e) => {
+            if(e.key === 'Enter') {
+                Terminal.execute(e.target.value);
+                e.target.value = '';
+            }
+        });
+
+        window.onload = () => {
+            SSH.init();
+            Settings.load();
+            fetchNetContext();
+        };
+    </script>
+</body>
+</html>

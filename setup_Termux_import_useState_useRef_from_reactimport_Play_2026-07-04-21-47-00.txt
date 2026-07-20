@@ -1,0 +1,311 @@
+# Termux-Forge: Multi-Agent Pipeline zur Skript-Generierung
+pkg update -y && pkg upgrade -y
+pkg install -y python python-pip nodejs-lts git curl termux-api
+pip install --upgrade pip && pip install rich requests
+
+mkdir -p ~/termux-forge
+
+# API-Key-Management für die KI-Modelle
+cat > ~/termux-forge/.env <<'EOF'
+# Trage hier deine API-Keys ein. Beispiel:
+# OPENAI_API_KEY="sk-..."
+# GOOGLE_API_KEY="AIza..."
+# ANTHROPIC_API_KEY="sk-ant-..."
+EOF
+
+# Hilfsfunktionen für Download und JSON
+cat > ~/termux-forge/lib.py <<'EOF'
+import os
+import json
+
+def download_text(content, filename, extension, mimetype):
+    """Speichert Textinhalt in einer Datei."""
+    filepath = os.path.join(os.getcwd(), f"{filename}.{extension}")
+    with open(filepath, 'w', encoding='utf-8') as f:
+        f.write(content)
+    print(f"Datei gespeichert: {filepath}")
+
+def download_json(data, filename):
+    """Speichert JSON-Inhalt in einer Datei."""
+    filepath = os.path.join(os.getcwd(), f"{filename}.json")
+    with open(filepath, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2)
+    print(f"JSON gespeichert: {filepath}")
+
+def get_svrc():
+    """Dummy-Funktion für SVRC, da nicht implementiert."""
+    class DummySVRC:
+        def __init__(self):
+            self.memory = self
+            self.field = self
+            self.learning = self
+        def store(self, *args, **kwargs): pass
+        def think(self, *args, **kwargs): pass
+        def stats(self): return {"active_modules": ["termux-forge"], "uptime": "0s"}
+        def patterns(self): return []
+        def memories(self): return []
+        def contextSnapshot(self): return "SVRC ist in dieser Umgebung nicht aktiv."
+    return DummySVRC()
+EOF
+
+# Dummy useToast Hook
+cat > ~/termux-forge/hooks.py <<'EOF'
+def useToast():
+    """Dummy-Toast-Hook für CLI-Ausgabe."""
+    def toast(config):
+        print(f"TOAST: {config.get('title', '')} - {config.get('description', '')}")
+    return {"toast": toast}
+EOF
+
+# Dummy AI-Models und API Key Manager
+cat > ~/termux-forge/aiModels.py <<'EOF'
+import os
+
+AI_MODELS = [
+    {"id": "gpt-4o", "label": "GPT-4o", "provider": "OpenAI"},
+    {"id": "claude-3-5-sonnet", "label": "Claude 3.5 Sonnet", "provider": "Anthropic"},
+    {"id": "gemini-1.5-flash", "label": "Gemini 1.5 Flash", "provider": "Google"},
+]
+DEFAULT_MODEL = "gpt-4o"
+
+def loadCustomKeys():
+    keys = {}
+    env_path = os.path.join(os.path.expanduser("~"), "termux-forge", ".env")
+    if os.path.exists(env_path):
+        with open(env_path, 'r') as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    key, value = line.split('=', 1)
+                    keys[key.strip()] = value.strip()
+    return keys
+
+class ApiKeyManager:
+    def __init__(self, onChange):
+        self.onChange = onChange
+    def render(self):
+        return "API Key Manager (siehe .env Datei)"
+EOF
+
+# Dummy callMathChat Funktion (simuliert API-Call)
+cat > ~/termux-forge/aiStream.py <<'EOF'
+import os
+import json
+import requests
+import time
+
+def callMathChat(config):
+    """Simuliert einen API-Call an ein Sprachmodell."""
+    messages = config['messages']
+    model = config['model']
+    customKeys = config['customKeys']
+    signal = config.get('signal')
+
+    # Keys aus .env laden und für API-Aufruf vorbereiten
+    headers = {}
+    if "OPENAI_API_KEY" in customKeys:
+        headers["Authorization"] = f"Bearer {customKeys['OPENAI_API_KEY']}"
+        api_url = "https://api.openai.com/v1/chat/completions"
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0.7
+        }
+    elif "ANTHROPIC_API_KEY" in customKeys:
+        headers["x-api-key"] = customKeys['ANTHROPIC_API_KEY']
+        headers["anthropic-version"] = "2023-06-01"
+        api_url = "https://api.anthropic.com/v1/messages"
+        payload = {
+            "model": model,
+            "messages": messages,
+            "max_tokens": 4000,
+            "temperature": 0.7
+        }
+    elif "GOOGLE_API_KEY" in customKeys:
+        api_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={customKeys['GOOGLE_API_KEY']}"
+        payload = {
+            "contents": [{"role": "user" if m['role'] == 'user' else 'model', "parts": [{"text": m['content']}]} for m in messages],
+            "generationConfig": {"temperature": 0.7}
+        }
+    else:
+        raise ValueError("Kein unterstützter API-Key (.env) gefunden für OpenAI, Anthropic oder Google.")
+
+    print(f"\n[DEBUG] Calling {model} with payload: {json.dumps(payload, indent=2)}")
+
+    try:
+        if signal and signal.aborted:
+            raise requests.exceptions.RequestException("Request aborted by signal")
+
+        response = requests.post(api_url, headers=headers, json=payload, timeout=60)
+        response.raise_for_status()
+
+        if "OPENAI_API_KEY" in customKeys:
+            result = response.json()
+            return result['choices'][0]['message']['content']
+        elif "ANTHROPIC_API_KEY" in customKeys:
+            result = response.json()
+            return result['content'][0]['text']
+        elif "GOOGLE_API_KEY" in customKeys:
+            result = response.json()
+            return result['candidates'][0]['content']['parts'][0]['text']
+
+    except requests.exceptions.RequestException as e:
+        print(f"[ERROR] API call failed: {e}")
+        raise
+    except json.JSONDecodeError as e:
+        print(f"[ERROR] Failed to parse JSON response: {e}")
+        print(f"Response content: {response.text}")
+        raise
+    except Exception as e:
+        print(f"[ERROR] An unexpected error occurred: {e}")
+        raise
+
+EOF
+
+# Hauptanwendung (emuliert React-Komponente in Python CLI)
+cat > ~/termux-forge/main.py <<'EOF'
+import os
+import json
+import time
+from enum import Enum
+from rich.console import Console
+from rich.panel import Panel
+from rich.text import Text
+from rich.progress import Progress, SpinnerColumn, TextColumn
+
+# Lokale Module importieren
+from lib import download_text, download_json, get_svrc
+from hooks import useToast
+from aiModels import AI_MODELS, DEFAULT_MODEL, loadCustomKeys, ApiKeyManager
+from aiStream import callMathChat
+
+console = Console()
+toast_hook = useToast()
+toast = toast_hook["toast"]
+
+class Stage(Enum):
+    IDLE = "idle"
+    PLAN = "plan"
+    SCIENCE = "science"
+    CODE = "code"
+    LINT = "lint"
+    FIX = "fix"
+    PACK = "pack"
+    DONE = "done"
+    ERROR = "error"
+
+STAGES = [
+    {"id": Stage.PLAN, "label": "PLAN"},
+    {"id": Stage.SCIENCE, "label": "SCIENCE-FILTER"},
+    {"id": Stage.CODE, "label": "CODE"},
+    {"id": Stage.LINT, "label": "PRÜFUNG"},
+    {"id": Stage.FIX, "label": "FIX"},
+    {"id": Stage.PACK, "label": "PAKET"},
+]
+
+# System-Prompts – jeder Agent hat scharf umrissenen Job und Ausgabe-Format.
+P_PLAN = """Du bist PLANNER für Termux-Scripts (Android). Analysiere die User-Anforderung und liefere kompakten JSON-Plan.
+Antworte AUSSCHLIESSLICH als gültiges JSON, keine Prosa, keine Codefences:
+{
+ "language": "bash" | "python",
+ "filename": "kebab-case.sh oder .py",
+ "termux_packages": ["python","curl",...],   // via 'pkg install'
+ "pip_packages": ["requests",...],            // nur wenn python
+ "permissions": ["storage","microphone",...], // termux-setup-storage / termux-api Bedarfe
+ "steps": ["kurzer Schritt 1", "..."],
+ "risks": ["was schiefgehen kann"],
+ "notes": "sehr kurz"
+}"""
+
+P_SCIENCE = """Du bist SCIENCE-FILTER. Ziel: Plan & Anforderung von Mythologie, Esoterik, Science-Fiction-Vokabular und Marketing-Buzz befreien. Ersetze schwammige Begriffe durch präzise, wissenschaftlich fundierte Termini (Physik, Informatik, Kryptographie, Statistik, Netzwerk, Linux/Android-Interna). Prüfe technische Machbarkeit auf Termux (Android, nicht-root, $PREFIX-Sandbox). Erweitere den Plan wo sinnvoll um belegbare Methoden, reale Bibliotheken, echte APIs. Nichts erfinden – wenn etwas nicht real geht, markiere es unter "unmachbar" und schlage nächstbeste reale Alternative vor. "Geht nicht" existiert nicht solange eine reale Umsetzung möglich ist.
+Antworte AUSSCHLIESSLICH als JSON:
+{
+ "cleaned_intent": "präzise Beschreibung ohne Buzzwords",
+ "replaced_terms": [{"from":"...","to":"..."}],
+ "scientific_basis": ["konkrete Fachbegriffe/Methoden/Papers/Manpages"],
+ "feasibility": "ok" | "partial" | "unmachbar",
+ "extended_scope": ["was zusätzlich realistisch drin ist"],
+ "unmachbar": ["nur was auf Termux wirklich unmöglich ist, mit Grund"],
+ "plan_patch": {  // gleiche Struktur wie PLANNER-JSON, nur überschriebene Felder
+   "termux_packages": [...],
+   "pip_packages": [...],
+   "steps": [...],
+   "risks": [...]
+ }
+}"""
+
+P_CODE = """Du bist CODER. Schreibe basierend auf dem Plan ein VOLLSTÄNDIGES, lauffähiges Script für Termux.
+REGELN:
+- Wenn bash: Shebang '#!/data/data/com.termux/files/usr/bin/env bash', 'set -euo pipefail', klare Fehlermeldungen.
+- Wenn python: Shebang '#!/data/data/com.termux/files/usr/bin/env python3', try/except, Argparse falls Args.
+- Alle Abhängigkeiten selbst prüfen (command -v ... || pkg install -y ...).
+- Keine Root-Annahmen. Pfade: $HOME, $PREFIX, ~/storage/shared für Termux.
+- Deutsche Kommentare, englische Bezeichner.
+- Keine Markdown-Codefences. Nur reiner Script-Code als Antwort."""
+
+P_LINT = """Du bist LINTER. Prüfe das Script auf: Syntaxfehler, ShellCheck-typische Fehler (bash), Python-Syntax/Import-Fehler, fehlende Quoting, unbenutzte Variablen, race conditions, race auf $PREFIX vor Install, Termux-Inkompatibilitäten (sudo, systemctl, /etc/…), fehlende Abhängigkeitschecks, unsichere eval/rm -rf.
+Antworte AUSSCHLIESSLICH als JSON:
+{
+ "verdict": "clean" | "issues",
+ "issues": [{"severity":"error|warn","line":N,"message":"..."}],
+ "hardening_notes": ["..."]
+}"""
+
+P_FIX = """Du bist FIXER. Wende alle LINTER-Findings auf das Script an. Behalte Funktion und Struktur bei. Füge fehlende Fehlerbehandlung, Quoting, Dependency-Checks hinzu. Antworte NUR mit dem korrigierten Script, ohne Codefences, ohne Erklärung."""
+
+P_PACK = """Du bist PACKAGER. Erzeuge Markdown-Anleitung für den Endnutzer (Termux auf Android).
+Struktur:
+# <Name>
+bash
+pkg update && pkg install -y <pkgs>
+
+- termux-setup-storage falls Storage nötig
+- pkg install termux-api falls Sensor/Zwischenablage/etc
+bash
+nano ~/<filename>
+# Inhalt einfügen, STRG+O, ENTER, STRG+X
+chmod +x ~/<filename>
+
+bash
+./~/<filename>   # oder: bash / python3 ~/<filename>
+
+kurze Erklärung in 2-4 Sätzen.
+- häufige Fehler + Lösung.
+Antworte NUR mit dem Markdown."""
+
+def strip_fences(s: str) -> str:
+    m = re.search(r"```(?:\w+)?\n([\s\S]*?)```", s)
+    return (m.group(1) if m else s).strip()
+
+def safe_json(s: str):
+    try:
+        return json.loads(s)
+    except json.JSONDecodeError:
+        m = re.search(r"\{[\s\S]*\}", s)
+        if m:
+            try:
+                return json.loads(m.group(0))
+            except json.JSONDecodeError:
+                pass
+    return None
+
+class AbortController:
+    def __init__(self):
+        self.aborted = False
+    def abort(self):
+        self.aborted = True
+
+class TermuxForgeCLI:
+    def __init__(self):
+        self._prompt = ""
+        self._model = os.getenv("AI_MODEL", DEFAULT_MODEL)
+        self._keys = loadCustomKeys()
+        self._stage = Stage.IDLE
+        self._log = []
+        self._script = ""
+        self._readme = ""
+        self._plan = None
+        self._lint = None
+        self._abort_controller = None
+
+    def

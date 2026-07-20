@@ -1,0 +1,6 @@
+{
+  "name": "Bitcoin Solo Miner",
+  "description": "A real-time Bitcoin solo mining dashboard and client that connects to the solo.ckpool.org stratum pool, visualizes block headers, and computes hashes in client-side Web Workers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

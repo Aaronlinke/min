@@ -1,0 +1,75 @@
+{
+  "stats": {
+    "mean": 0.35361826052995426,
+    "std": 0.32336697989110136,
+    "min": 0.000008071359510951322,
+    "max": 1.0531121002110457,
+    "energy": 362.10509878267317,
+    "entropy": 208.37060429791052
+  },
+  "patterns": [
+    {
+      "hash": "1d4464f7",
+      "dominant": 13,
+      "t": 1783201171821
+    },
+    {
+      "hash": "-69be39cf",
+      "dominant": 1,
+      "t": 1783201179593
+    }
+  ],
+  "memories": [
+    {
+      "data": "Q: Katze oder Hund",
+      "time": 1783201171810,
+      "importance": 1
+    },
+    {
+      "data": {
+        "stats": {
+          "mean": 0.35361826052995426,
+          "std": 0.32336697989110136,
+          "min": 0.000008071359510951322,
+          "max": 1.0531121002110457,
+          "energy": 362.10509878267317,
+          "entropy": 208.37060429791052
+        },
+        "pattern": "1d4464f7"
+      },
+      "time": 1783201171821,
+      "importance": 362.10509878267317
+    }
+  ],
+  "options": {
+    "explore": {
+      "prob": 0.7,
+      "context": "Neue Muster erkunden",
+      "used": 6,
+      "success": 0
+    },
+    "exploit": {
+      "prob": 0.3,
+      "context": "Bekannte Muster nutzen",
+      "used": 5,
+      "success": 0
+    },
+    "create": {
+      "prob": 0.5,
+      "context": "Neue Regeln schaffen",
+      "used": 3,
+      "success": 0
+    },
+    "analyze": {
+      "prob": 0.6,
+      "context": "Daten analysieren",
+      "used": 7,
+      "success": 0
+    }
+  },
+  "history": [
+    0.505378604638172,
+    0.5062996461232647,
+    0.5073388302762886
+  ]
+}

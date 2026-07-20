@@ -1,0 +1,314 @@
+# Erstellt ein Python-Projekt, das einen Multi-Core-Kernel simuliert und startet
+mkdir -p phoenix_os_build && cd phoenix_os_build
+python -m venv .venv
+source .venv/bin/activate
+pip install crc32fast
+cat > main.py <<'EOF'
+import subprocess
+import os
+import time
+
+def run_command(cmd, cwd=None):
+    """Führt einen Shell-Befehl aus und gibt die Ausgabe zurück."""
+    print(f"Executing: {' '.join(cmd)}" if isinstance(cmd, list) else f"Executing: {cmd}")
+    try:
+        process = subprocess.run(cmd, shell=True, check=True, capture_output=True, text=True, cwd=cwd)
+        print(process.stdout)
+        if process.stderr:
+            print(f"Stderr: {process.stderr}")
+        return process.stdout
+    except subprocess.CalledProcessError as e:
+        print(f"Error executing command: {e}")
+        print(f"Stdout: {e.stdout}")
+        print(f"Stderr: {e.stderr}")
+        exit(1)
+
+def main():
+    print("🚀 PHOENIX OS v2.0 - MULTI-CORE KERNEL BUILDER & SIMULATOR 🚀")
+    print("===============================================================")
+
+    # 1. Erstelle Kernel-Verzeichnis und Cargo.toml
+    print("\n[1/5] Setting up kernel directory and Cargo.toml...")
+    os.makedirs("kernel/src", exist_ok=True)
+    
+    cargo_toml_content = """
+[package]
+name = "kernel"
+version = "0.1.0"
+authors = ["Your Name <you@example.com>"]
+edition = "2021"
+
+[dependencies]
+spin = "0.9.8"
+lazy_static = "1.4.0"
+x86_64 = "0.14.10"
+uart_16550 = "0.2.10"
+crc32fast = "1.3.2" # Hinzugefügt für Mining-Simulation
+"""
+    with open("kernel/Cargo.toml", "w") as f:
+        f.write(cargo_toml_content.strip())
+
+    # 2. Erstelle main.rs für den Kernel
+    print("\n[2/5] Writing kernel/src/main.rs...")
+    main_rs_content = """
+#![no_std]
+#![no_main]
+#![feature(abi_x86_interrupt)]
+
+use core::panic::PanicInfo;
+use x86_64::structures::gdt::{GlobalDescriptorTable, Descriptor};
+use x86_64::structures::tss::TaskStateSegment;
+use x86_64::VirtAddr;
+use x86_64::registers::segmentation::{SegmentSelector, CS};
+use x86_64::registers::segmentation::Segment;
+use x86_64::instructions::segmentation::set_cs;
+use x86_64::instructions::tables::load_tss;
+use lazy_static::lazy_static;
+use spin::Mutex;
+use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame};
+use x86_64::instructions::interrupts;
+use x86_64::instructions::interrupts::int3;
+use x86_64::registers::control::{Cr3, Cr3Flags, Cr0, Cr0Flags};
+use x86_64::registers::rflags::RFlags;
+use core::sync::atomic::{AtomicU64, Ordering};
+use uart_16550::SerialPort;
+use crc32fast; // Importiert für Mining-Simulation
+
+// ============================================================
+// VGA (Bildschirmausgabe)
+// ============================================================
+const VGA_BUFFER: *mut u8 = 0xb8000 as *mut u8;
+
+fn vga_write(text: &str, color: u8) {
+    unsafe {
+        for (i, byte) in text.bytes().enumerate() {
+            VGA_BUFFER.add(i * 2).write(byte);
+            VGA_BUFFER.add(i * 2 + 1).write(color);
+        }
+    }
+}
+
+// ============================================================
+// SERIELLE AUSGABE (für Debugging)
+// ============================================================
+lazy_static! {
+    static ref SERIAL: Mutex<SerialPort> = {
+        let mut serial = unsafe { SerialPort::new(0x3F8) };
+        serial.init();
+        Mutex::new(serial)
+    };
+}
+
+fn serial_write(text: &str) {
+    let mut serial = SERIAL.lock();
+    for c in text.bytes() {
+        serial.send(c);
+    }
+}
+
+// ============================================================
+// MULTI-CORE MANAGEMENT
+// ============================================================
+lazy_static! {
+    static ref CPU_COUNT: AtomicU64 = AtomicU64::new(1); // Core 0 (Boot-Core)
+    static ref ACTIVE_CORES: AtomicU64 = AtomicU64::new(1);
+}
+
+// Jeder Core hat seinen eigenen Stack
+const STACK_SIZE: usize = 16384; // 16 KB pro Core
+static mut STACKS: [[u8; STACK_SIZE]; 8] = [[0; STACK_SIZE]; 8]; // 8 Cores
+
+#[derive(Debug, Clone, Copy)]
+pub struct CpuInfo {
+    pub id: u64,
+    pub apic_id: u64,
+    pub active: bool,
+}
+
+// Core-Initialisierung
+pub fn init_core(cpu_id: u64, apic_id: u64) {
+    let old_count = CPU_COUNT.fetch_add(1, Ordering::SeqCst);
+    ACTIVE_CORES.fetch_add(1, Ordering::SeqCst);
+    
+    serial_write(&format!("\r\n[CPU {}] Core {} (APIC {}) initialized!\r\n", 
+        old_count + 1, cpu_id, apic_id));
+    
+    vga_write(&format!("Core {} online!  ", old_count + 1), 0x0A);
+}
+
+// ============================================================
+// MINI-MINING (Simuliert im Kernel!)
+// ============================================================
+static MINING_TARGET: u64 = 0x0000FFFF; // Difficulty 16
+static BLOCK_DATA: &[u8] = b"Phoenix Block #001";
+
+fn double_sha256(data: &[u8]) -> u64 {
+    use core::hash::Hasher;
+    let mut hasher = crc32fast::Hasher::new();
+    hasher.write(data);
+    hasher.finish() as u64 // Simuliert Hash (echt wäre SHA256)
+}
+
+fn mine_block(cpu_id: u64, nonce_start: u64) -> Option<u64> {
+    let mut nonce = nonce_start;
+    // Begrenze die Suche für die Demo, um nicht ewig zu laufen
+    let max_nonce_iterations = 1000000; 
+    for _ in 0..max_nonce_iterations {
+        // Kombiniere Block-Daten + Nonce
+        let mut data = BLOCK_DATA.to_vec();
+        data.extend_from_slice(&nonce.to_le_bytes());
+        let hash = double_sha256(&data);
+        
+        // Prüfe ob Hash unter Target liegt
+        if hash < MINING_TARGET {
+            serial_write(&format!("\r\n[CPU {}] 🎯 Block GEFUNDEN! Nonce: {} Hash: {:#x}\r\n", 
+                cpu_id, nonce, hash));
+            return Some(nonce);
+        }
+        nonce += 1;
+    }
+    None
+}
+
+// ============================================================
+// GDT & TSS (Task State Segment)
+// ============================================================
+lazy_static! {
+    static ref TSS: TaskStateSegment = {
+        let mut tss = TaskStateSegment::new();
+        tss.privilege_stack_table[0] = VirtAddr::new(0x90000);
+        tss.privilege_stack_table[1] = VirtAddr::new(0x91000);
+        tss.privilege_stack_table[2] = VirtAddr::new(0x92000);
+        tss.ist[0] = VirtAddr::new(0x93000);
+        tss
+    };
+}
+
+lazy_static! {
+    static ref GDT: (GlobalDescriptorTable, SegmentSelector) = {
+        let mut gdt = GlobalDescriptorTable::new();
+        // Code Segment (Ring 0)
+        let code_selector = gdt.add_entry(Descriptor::kernel_code_segment());
+        // Data Segment (Ring 0)
+        let data_selector = gdt.add_entry(Descriptor::kernel_data_segment());
+        // TSS
+        let tss_selector = gdt.add_entry(Descriptor::tss_segment(&TSS));
+        (gdt, code_selector)
+    };
+}
+
+// ============================================================
+// IDT (Interrupt Descriptor Table)
+// ============================================================
+lazy_static! {
+    static ref IDT: InterruptDescriptorTable = {
+        let mut idt = InterruptDescriptorTable::new();
+        idt.breakpoint.set_handler_fn(breakpoint_handler);
+        idt
+    };
+}
+
+extern "x86-interrupt" fn breakpoint_handler(stack_frame: &mut InterruptStackFrame) {
+    serial_write("\r\n[!] BREAKPOINT HIT!\r\n");
+}
+
+// ============================================================
+// MAIN KERNEL
+// ============================================================
+#[no_mangle]
+pub extern "C" fn _start() -> ! {
+    // ============================================================
+    // 1. VGA-Ausgabe
+    // ============================================================
+    vga_write("PHOENIX OS v2.0 MULTI-CORE\\r\\n", 0x0A);
+    vga_write("--------------------------------\\r\\n", 0x0A);
+    
+    // ============================================================
+    // 2. Serielle Ausgabe (Debug)
+    // ============================================================
+    serial_write("\\r\\n\\r\\n========================================\\r\\n");
+    serial_write("PHOENIX OS v2.0 - MULTI-CORE KERNEL\\r\\n");
+    serial_write("========================================\\r\\n\\r\\n");
+
+    // ============================================================
+    // 3. GDT & TSS laden
+    // ============================================================
+    let (gdt, code_selector) = GDT.as_ref();
+    gdt.load();
+    unsafe {
+        set_cs(code_selector);
+        load_tss();
+    }
+    
+    serial_write("[*] GDT & TSS loaded.\\r\\n");
+
+    // ============================================================
+    // 4. IDT laden
+    // ============================================================
+    IDT.load();
+    serial_write("[*] IDT loaded.\\r\\n");
+
+    // ============================================================
+    // 5. Interrupts aktivieren
+    // ============================================================
+    interrupts::enable();
+    serial_write("[*] Interrupts enabled.\\r\\n\\r\\n");
+
+    // ============================================================
+    // 6. CPU-Info anzeigen
+    // ============================================================
+    let cpu_count = CPU_COUNT.load(Ordering::SeqCst);
+    let active = ACTIVE_CORES.load(Ordering::SeqCst);
+    vga_write(&format!("Cores: {} online\\r\\n", active), 0x0A);
+    serial_write(&format!("[*] {} CPU cores online.\\r\\n", active));
+
+    // ============================================================
+    // 7. MINING-START!
+    // ============================================================
+    vga_write("\\r\\nMINING STARTED!\\r\\n", 0x0E);
+    serial_write("\\r\\n[+] MINING STARTED!\\r\\n");
+    
+    let mut found_block = false;
+    
+    // Mining auf Core 0 (Boot-Core)
+    // In einem echten Multi-Core-Setup würden wir alle Cores aktivieren
+    // Hier simuliert für die Demo
+    for i in 0..10 { // Sucht in 10 Bereichen
+        serial_write(&format!("\\r\\n[CPU 0] Searching nonce range {}...\\r\\n", i * 100000));
+        if let Some(nonce) = mine_block(0, i * 100000) {
+            vga_write(&format!("🎯 BLOCK FOUND! Nonce: {}\\r\\n", nonce), 0x0E);
+            serial_write(&format!("\\r\\n[CPU 0] 🎯 BLOCK FOUND! Nonce: {}\\r\\n", nonce));
+            found_block = true;
+            break;
+        }
+        vga_write(".", 0x0A);
+    }
+    
+    if !found_block {
+        vga_write("\\r\\n[!] No block found in this run.\\r\\n", 0x0C);
+        serial_write("\\r\\n[!] No block found in this run.\\r\\n");
+    }
+
+    // ============================================================
+    // 8. Interaktive Shell
+    // ============================================================
+    vga_write("\\r\\n\\r\\nPHOENIX SHELL READY\\r\\n", 0x0A);
+    serial_write("\\r\\n\\r\\n[+] PHOENIX SHELL READY\\r\\n");
+    serial_write("Commands: status, cores, mine, help\\r\\n");
+    
+    loop {
+        serial_write("\\r\\n> ");
+        
+        // Simuliere Kommando-Eingabe (in echtem Kernel via Tastatur-Interrupts)
+        // Hier einfach ein paar Befehle für die Demo
+        let commands = [
+            ("help", "Show available commands"),
+            ("status", "Show system status"),
+            ("cores", "Show active CPU cores"),
+            ("mine", "Start mining"),
+        ];
+        
+        // Simulierte Eingabe (in echtem Kernel würde hier Tastatur-Interrupts laufen)
+        // Für die Demo geben wir einfach den Status aus
+        let status = format!(
+            "\\r\\nSTATUS:\\r\\n  Cores: {}\\r\\n  Uptime: {}\\r\\n  Mining: {}\\r\\n  Memory: {} KB\\r\\n",

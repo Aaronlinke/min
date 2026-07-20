@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>signaturdüfte — Parfums der exklusiven Preisklasse</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500;600&display=swap');
+
+:root{
+  --ink:#141110;
+  --bone:#eee7da;
+  --bone-dim:#c9c0ae;
+  --brass:#a9865a;
+  --brass-bright:#c9a06e;
+  --bordeaux:#5c1f22;
+  --line:rgba(238,231,218,0.14);
+  --panel:#1c1815;
+  --f-oriental:#8a3a2b;
+  --f-floral:#a6788f;
+  --f-holzig:#6b5a3a;
+  --f-frisch:#4f7d78;
+  --f-chypre:#7a6a3f;
+  --f-gourmand:#9c6a2e;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{
+  background:var(--ink);
+  color:var(--bone);
+  font-family:'Jost',sans-serif;
+  font-weight:300;
+  letter-spacing:.02em;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,.serif{font-family:'Cormorant Garamond',serif;font-weight:500;letter-spacing:.01em;}
+a{color:inherit;text-decoration:none;}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit;}
+
+/* ---------- header ---------- */
+header{
+  position:sticky;top:0;z-index:50;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:22px clamp(20px,4vw,56px);
+  background:rgba(20,17,16,0.88);
+  backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);
+}
+.wordmark{font-size:26px;letter-spacing:.12em;text-transform:lowercase;}
+.wordmark em{font-style:italic;color:var(--brass-bright);}
+nav{display:flex;gap:34px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--bone-dim)}
+nav a:hover{color:var(--bone)}
+.cart-btn{position:relative;font-size:13px;letter-spacing:.1em;text-transform:uppercase;border:1px solid var(--line);padding:10px 18px;border-radius:2px;display:flex;gap:8px;align-items:center}
+.cart-btn:hover{border-color:var(--brass)}
+.cart-count{background:var(--bordeaux);color:var(--bone);font-size:11px;padding:1px 7px;border-radius:20px;}
+
+/* ---------- hero ---------- */
+.hero{
+  position:relative;
+  padding:110px clamp(20px,4vw,56px) 90px;
+  overflow:hidden;
+  border-bottom:1px solid var(--line);
+}
+.hero::before{
+  content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(circle at 82% 20%, rgba(169,134,90,0.16), transparent 45%),
+    radial-gradient(circle at 10% 90%, rgba(92,31,34,0.28), transparent 50%);
+  pointer-events:none;
+}
+.hero-inner{position:relative;max-width:760px}
+.eyebrow{font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:var(--brass-bright);margin-bottom:22px;display:block}
+.hero h1{font-size:clamp(42px,7vw,78px);line-height:1.03;margin-bottom:26px}
+.hero h1 i{color:var(--brass-bright);font-style:italic}
+.hero p{color:var(--bone-dim);font-size:18px;line-height:1.7;max-width:520px;margin-bottom:36px}
+.hero-cta{display:flex;gap:18px;flex-wrap:wrap}
+.btn-primary{background:var(--brass);color:var(--ink);padding:15px 32px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;border-radius:2px;transition:background .2s}
+.btn-primary:hover{background:var(--brass-bright)}
+.btn-ghost{border:1px solid var(--line);padding:15px 32px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;border-radius:2px}
+.btn-ghost:hover{border-color:var(--brass)}
+
+/* ---------- compass filter (signature element) ---------- */
+.compass-section{padding:70px clamp(20px,4vw,56px) 30px;border-bottom:1px solid var(--line)}
+.compass-section h2{font-size:30px;margin-bottom:8px}
+.compass-section .sub{color:var(--bone-dim);font-size:15px;margin-bottom:36px}
+.compass{
+  display:flex;flex-wrap:wrap;gap:12px;
+}
+.compass button{
+  border:1px solid var(--line);
+  padding:10px 20px;
+  font-size:13px;letter-spacing:.06em;
+  border-radius:30px;
+  color:var(--bone-dim);
+  transition:all .2s;
+}
+.compass button.active,.compass button:hover{
+  border-color:var(--brass);
+  color:var(--bone);
+  background:rgba(169,134,90,0.1);
+}
+
+/* ---------- grid ---------- */
+.grid-section{padding:50px clamp(20px,4vw,56px) 100px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:2px;background:var(--line)}
+.card{background:var(--ink);padding:28px 24px;display:flex;flex-direction:column;gap:14px;position:relative;transition:background .2s, transform .2s;}
+.card:hover{background:var(--panel);transform:translateY(-3px)}
+.card .tag{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-bright);display:flex;align-items:center;gap:7px}
+.card .tag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dot,var(--brass-bright));display:inline-block}
+.card h3{font-size:24px;line-height:1.2}
+.card .maison{font-size:12px;color:var(--bone-dim);letter-spacing:.06em}
+.card .desc{font-size:13.5px;color:var(--bone-dim);line-height:1.6;min-height:44px}
+.variant-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.variant-row button{
+  border:1px solid var(--line);
+  padding:7px 12px;font-size:12px;border-radius:2px;color:var(--bone-dim);
+}
+.variant-row button.active{border-color:var(--brass-bright);color:var(--bone);background:rgba(169,134,90,0.12)}
+.card-foot{display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding-top:14px;border-top:1px solid var(--line)}
+.price{font-size:19px;font-family:'Cormorant Garamond',serif}
+.price small{font-size:12px;color:var(--bone-dim);font-family:'Jost',sans-serif}
+.add-btn{border:1px solid var(--brass);color:var(--brass-bright);padding:9px 16px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;border-radius:2px}
+.add-btn:hover{background:var(--brass);color:var(--ink)}
+.sample-badge{
+  position:absolute;top:20px;right:24px;
+  font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--bordeaux);
+  background:rgba(238,231,218,0.9);
+  padding:4px 9px;border-radius:20px;
+}
+
+/* ---------- cart drawer ---------- */
+.overlay{position:fixed;inset:0;background:rgba(10,8,7,0.6);opacity:0;pointer-events:none;transition:opacity .25s;z-index:90}
+.overlay.open{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;top:0;right:0;height:100%;width:min(420px,92vw);
+  background:var(--panel);border-left:1px solid var(--line);
+  transform:translateX(100%);transition:transform .3s ease;z-index:100;
+  display:flex;flex-direction:column;
+}
+.drawer.open{transform:translateX(0)}
+.drawer-head{padding:24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.drawer-head h3{font-size:22px}
+.drawer-body{flex:1;overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:18px}
+.cart-item{display:flex;justify-content:space-between;gap:12px;font-size:14px;border-bottom:1px solid var(--line);padding-bottom:14px}
+.cart-item .meta{color:var(--bone-dim);font-size:12px;margin-top:3px}
+.cart-item button.rm{color:var(--bordeaux);font-size:12px;text-decoration:underline;margin-top:6px}
+.credit-note{
+  background:rgba(169,134,90,0.1);border:1px solid var(--brass);
+  padding:10px 12px;font-size:12.5px;border-radius:3px;color:var(--brass-bright);
+}
+.drawer-foot{padding:22px 24px;border-top:1px solid var(--line)}
+.sum-row{display:flex;justify-content:space-between;font-size:14px;margin-bottom:8px;color:var(--bone-dim)}
+.sum-row.total{color:var(--bone);font-size:18px;font-family:'Cormorant Garamond',serif;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.pay-methods{display:flex;gap:8px;margin:16px 0;flex-wrap:wrap}
+.pay-methods button{flex:1;min-width:80px;border:1px solid var(--line);padding:10px 8px;font-size:11.5px;text-align:center;border-radius:2px;color:var(--bone-dim)}
+.pay-methods button.active{border-color:var(--brass-bright);color:var(--bone);background:rgba(169,134,90,0.12)}
+.btc-box{font-size:11.5px;color:var(--bone-dim);background:var(--ink);border:1px solid var(--line);padding:10px;border-radius:3px;margin-bottom:14px;word-break:break-all}
+.empty{color:var(--bone-dim);font-size:14px;text-align:center;padding:40px 0}
+
+/* ---------- footer ---------- */
+footer{padding:60px clamp(20px,4vw,56px) 40px;border-top:1px solid var(--line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:30px}
+footer .col h4{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-bright);margin-bottom:14px}
+footer .col a,footer .col p{display:block;font-size:13.5px;color:var(--bone-dim);margin-bottom:8px}
+.social-row{display:flex;gap:14px;margin-top:4px}
+.social-row span{border:1px solid var(--line);width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px}
+
+.toast{
+  position:fixed;bottom:26px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--brass);color:var(--ink);padding:13px 24px;border-radius:3px;
+  font-size:13.5px;opacity:0;transition:all .3s;z-index:200;pointer-events:none;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media(max-width:720px){
+  nav{display:none}
+  .hero{padding:90px 20px 60px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">signatur<em>düfte</em></div>
+  <nav>
+    <a href="#kollektion">Kollektion</a>
+    <a href="#proben">Probensystem</a>
+    <a href="#kontakt">Kontakt</a>
+  </nav>
+  <button class="cart-btn" onclick="toggleDrawer(true)">
+    Warenkorb <span class="cart-count" id="cartCount">0</span>
+  </button>
+</header>
+
+<section class="hero">
+  <div class="hero-inner">
+    <span class="eyebrow">120 Häuser · Eine Signatur</span>
+    <h1>Finde deinen <i>eigenen</i><br>Duft, bevor du ihn<br>verpflichtest.</h1>
+    <p>Kuratierte Nischen- und Maison-Parfums in 2, 5 und 10&nbsp;ml Proben — und wer sich für den Flakon entscheidet, bekommt die Probe vollständig angerechnet.</p>
+    <div class="hero-cta">
+      <a class="btn-primary" href="#kollektion">Kollektion entdecken</a>
+      <a class="btn-ghost" href="#proben">Wie das Probensystem funktioniert</a>
+    </div>
+  </div>
+</section>
+
+<section class="compass-section" id="proben">
+  <h2>Duftkompass</h2>
+  <p class="sub">Wähle eine Richtung statt einer Kategorie — Filter nach Duftfamilie.</p>
+  <div class="compass" id="compass"></div>
+</section>
+
+<section class="grid-section" id="kollektion">
+  <div class="grid" id="grid"></div>
+</section>
+
+<footer id="kontakt">
+  <div class="col">
+    <div class="wordmark" style="font-size:20px;margin-bottom:14px">signatur<em>düfte</em></div>
+    <p>Exklusive Parfums. Online seit 2025.<br>Ladengeschäft ab 2027.</p>
+  </div>
+  <div class="col">
+    <h4>Zahlung</h4>
+    <p>Kreditkarte · PayPal · SEPA · Bitcoin</p>
+  </div>
+  <div class="col">
+    <h4>Social</h4>
+    <div class="social-row">
+      <span>IG</span><span>TT</span><span>PT</span>
+    </div>
+  </div>
+</footer>
+
+<div class="overlay" id="overlay" onclick="toggleDrawer(false)"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h3>Warenkorb</h3>
+    <button onclick="toggleDrawer(false)">✕</button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot" id="drawerFoot"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------------- Produktdaten (Platzhalter-Katalog, Struktur für 120 Artikel) ---------------- */
+const perfumes = [
+  {id:1, name:"Ombre Noire", maison:"Maison Verrier", family:"Oriental", desc:"Rauchiger Oud, schwarze Vanille, Leder.", pricePer10ml:38, flaconPrice:210, flaconMl:50},
+  {id:2, name:"Fleur de Nuit", maison:"Atelier Sabine", family:"Floral", desc:"Tuberose, Jasmin, weißer Moschus.", pricePer10ml:32, flaconPrice:175, flaconMl:50},
+  {id:3, name:"Cèdre Impérial", maison:"Rousseau & Fils", family:"Holzig", desc:"Zedernholz, Iris, Ambergris.", pricePer10ml:41, flaconPrice:230, flaconMl:50},
+  {id:4, name:"Aqua Marina", maison:"Casa del Mar", family:"Frisch", desc:"Salzige Zitrus, Meeresalgen, Moschus.", pricePer10ml:29, flaconPrice:155, flaconMl:50},
+  {id:5, name:"Cuir Insolent", maison:"Maison Verrier", family:"Chypre", desc:"Leder, Bergamotte, Patchouli.", pricePer10ml:44, flaconPrice:245, flaconMl:50},
+  {id:6, name:"Miel Sauvage", maison:"Atelier Sabine", family:"Gourmand", desc:"Wilder Honig, Tonkabohne, Weihrauch.", pricePer10ml:35, flaconPrice:195, flaconMl:50},
+  {id:7, name:"Nuit Blanche", maison:"Rousseau & Fils", family:"Oriental", desc:"Safran, schwarze Rose, Oud.", pricePer10ml:47, flaconPrice:260, flaconMl:50},
+  {id:8, name:"Iris Pallida", maison:"Casa del Mar", family:"Floral", desc:"Puderiges Iris, Veilchen, Sandelholz.", pricePer10ml:39, flaconPrice:215, flaconMl:50},
+  {id:9, name:"Vetiver Sauvage", maison:"Maison Verrier", family:"Holzig", desc:"Vetiver, Grapefruit, Vetiverwurzel.", pricePer10ml:33, flaconPrice:180, flaconMl:50},
+  {id:10, name:"Brise d'Été", maison:"Atelier Sabine", family:"Frisch", desc:"Feige, Meeresluft, weißer Tee.", pricePer10ml:27, flaconPrice:145, flaconMl:50},
+  {id:11, name:"Poivre Noir", maison:"Rousseau & Fils", family:"Chypre", desc:"Schwarzer Pfeffer, Eichenmoos, Vetiver.", pricePer10ml:42, flaconPrice:235, flaconMl:50},
+  {id:12, name:"Praline d'Or", maison:"Casa del Mar", family:"Gourmand", desc:"Karamellisierte Mandel, Tonka, Bourbon-Vanille.", pricePer10ml:36, flaconPrice:200, flaconMl:50},
+];
+const families = ["Alle", ...new Set(perfumes.map(p=>p.family))];
+
+/* Preise pro Abfüllung skaliert vom 10ml-Preis, Flakon separat (üblich: Flakon günstiger pro ml) */
+function priceFor(p, size){
+  if(size==="flacon") return p.flaconPrice;
+  const factor = size===2?0.24:size===5?0.55:1; // leichte Mengenstaffel
+  return Math.round(p.pricePer10ml*factor);
+}
+const sizeLabel = s => s==="flacon" ? "Flakon 50ml" : s+"ml Probe";
+
+/* ---------------- State ---------------- */
+let activeFamily = "Alle";
+let selectedSize = {}; // {perfumeId: "2"/"5"/"10"/"flacon"}
+let cart = []; // {perfumeId, size, price}
+let purchasedSamples = []; // perfumeIds deren Probe bereits "gekauft" wurde in dieser Sitzung
+let payMethod = "karte";
+
+perfumes.forEach(p=> selectedSize[p.id] = "5");
+
+/* ---------------- Render Kompass ---------------- */
+const compassEl = document.getElementById('compass');
+function renderCompass(){
+  compassEl.innerHTML = families.map(f=>
+    `<button class="${f===activeFamily?'active':''}" onclick="setFamily('${f}')">${f}</button>`
+  ).join('');
+}
+function setFamily(f){ activeFamily=f; renderCompass(); renderGrid(); }
+
+/* ---------------- Render Grid ---------------- */
+const gridEl = document.getElementById('grid');
+function renderGrid(){
+  const list = activeFamily==="Alle" ? perfumes : perfumes.filter(p=>p.family===activeFamily);
+  gridEl.innerHTML = list.map(p=>{
+    const hasSample = purchasedSamples.includes(p.id);
+    const size = selectedSize[p.id];
+    const price = priceFor(p,size);
+    const familyVar = {"Oriental":"--f-oriental","Floral":"--f-floral","Holzig":"--f-holzig","Frisch":"--f-frisch","Chypre":"--f-chypre","Gourmand":"--f-gourmand"}[p.family];
+    return `
+    <div class="card" style="--dot:var(${familyVar})">
+      ${hasSample ? `<div class="sample-badge">Probe angerechnet</div>` : ""}
+      <span class="tag">${p.family}</span>
+      <h3>${p.name}</h3>
+      <span class="maison">${p.maison}</span>
+      <p class="desc">${p.desc}</p>
+      <div class="variant-row">
+        ${["2","5","10","flacon"].map(s=>
+          `<button class="${size===s?'active':''}" onclick="setSize(${p.id},'${s}')">${s==="flacon"?"Flakon":s+"ml"}</button>`
+        ).join('')}
+      </div>
+      <div class="card-foot">
+        <span class="price">${price}€ <small>${sizeLabel(size)}</small></span>
+        <button class="add-btn" onclick="addToCart(${p.id})">In den Warenkorb</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function setSize(id, size){ selectedSize[id]=size; renderGrid(); }
+
+/* ---------------- Warenkorb-Logik + Probensystem ---------------- */
+function addToCart(id){
+  const p = perfumes.find(x=>x.id===id);
+  const size = selectedSize[id];
+  let price = priceFor(p,size);
+  let credited = false;
+
+  if(size==="flacon" && purchasedSamples.includes(id)){
+    const sampleItem = cart.find(c=>c.perfumeId===id && c.size!=="flacon");
+    const creditAmount = sampleItem ? sampleItem.price : 0;
+    price = Math.max(price - creditAmount, 0);
+    credited = true;
+  }
+
+  cart.push({perfumeId:id, size, price, name:p.name, maison:p.maison, credited});
+
+  if(size!=="flacon" && !purchasedSamples.includes(id)){
+    purchasedSamples.push(id);
+  }
+
+  renderGrid();
+  renderCart();
+  showToast(`${p.name} (${sizeLabel(size)}) hinzugefügt${credited?" — Probe angerechnet":""}`);
+}
+
+function removeFromCart(index){
+  cart.splice(index,1);
+  renderCart();
+}
+
+const cartCountEl = document.getElementById('cartCount');
+const drawerBody = document.getElementById('drawerBody');
+const drawerFoot = document.getElementById('drawerFoot');
+
+function renderCart(){
+  cartCountEl.textContent = cart.length;
+
+  if(cart.length===0){
+    drawerBody.innerHTML = `<div class="empty">Dein Warenkorb ist leer.<br>Wähle eine Probe, um deinen Duft zu finden.</div>`;
+    drawerFoot.innerHTML = "";
+    return;
+  }
+
+  drawerBody.innerHTML = cart.map((c,i)=>`
+    <div class="cart-item">
+      <div>
+        <div>${c.name}</div>
+        <div class="meta">${c.maison} · ${sizeLabel(c.size)}</div>
+        ${c.credited ? `<div class="credit-note" style="margin-top:6px">Probenpreis wurde angerechnet</div>` : ""}
+        <button class="rm" onclick="removeFromCart(${i})">Entfernen</button>
+      </div>
+      <div>${c.price}€</div>
+    </div>
+  `).join('');
+
+  const total = cart.reduce((s,c)=>s+c.price,0);
+
+  drawerFoot.innerHTML = `
+    <div class="sum-row"><span>Zwischensumme</span><span>${total}€</span></div>
+    <div class="sum-row"><span>Versand</span><span>kostenlos</span></div>
+    <div class="sum-row total"><span>Gesamt</span><span>${total}€</span></div>
+    <div class="pay-methods">
+      ${["Karte","PayPal","SEPA","Bitcoin"].map(m=>
+        `<button class="${payMethod===m.toLowerCase()?'active':''}" onclick="setPay('${m.toLowerCase()}')">${m}</button>`
+      ).join('')}
+    </div>
+    ${payMethod==="bitcoin" ? `<div class="btc-box">BTC-Adresse wird beim Checkout generiert (BTCPay). Kurs wird zum Zeitpunkt der Bestellung fixiert.</div>` : ""}
+    <a class="btn-primary" style="display:block;text-align:center" onclick="checkout()">Zur Kasse</a>
+  `;
+}
+function setPay(m){ payMethod=m; renderCart(); }
+
+function checkout(){
+  if(cart.length===0) return;
+  showToast("Demo: In WooCommerce löst das hier den echten Checkout aus.");
+}
+
+/* ---------------- Drawer + Toast ---------------- */
+function toggleDrawer(open){
+  document.getElementById('drawer').classList.toggle('open', open);
+  document.getElementById('overlay').classList.toggle('open', open);
+}
+let toastTimer;
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+renderCompass();
+renderGrid();
+renderCart();
+</script>
+</body>
+</html>

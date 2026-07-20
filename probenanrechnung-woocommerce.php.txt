@@ -1,0 +1,154 @@
+<?php
+/**
+ * signaturdüfte – Probenanrechnungs-Logik für WooCommerce
+ * -----------------------------------------------------------
+ * Einbau: In dein Theme (functions.php) oder als kleines
+ * Custom-Plugin (empfohlen, damit ein Theme-Wechsel es nicht killt).
+ *
+ * Voraussetzung für die Produktstruktur:
+ * - Jedes Parfum = 1 Produkt mit Variationen (2ml, 5ml, 10ml, Flacon)
+ * - Jede Variation braucht ein Attribut "Duft" bzw. eine gemeinsame
+ *   Parent-Produkt-ID, damit erkannt wird, welche Probe zu welchem
+ *   Flacon gehört (hier: Parent-ID wird genutzt, das passt automatisch,
+ *   da Varianten eines Produkts denselben Parent haben).
+ *
+ * Funktionsweise:
+ * 1. Beim Kauf einer Probe (2/5/10ml) wird der bezahlte Betrag +
+ *    Produkt-ID in den User-Metadaten gespeichert (dauerhaft, nicht
+ *    nur Session – funktioniert auch bei eingeloggten Kunden über
+ *    mehrere Besuche hinweg).
+ * 2. Legt der Kunde später den Flacon desselben Parfums in den
+ *    Warenkorb, wird der gespeicherte Betrag automatisch als Rabatt
+ *    abgezogen (einmalig, wird danach aus den Metadaten entfernt).
+ * 3. Gäste ohne Login: Fallback über einen WooCommerce-Session-Cookie,
+ *    damit es auch ohne Kundenkonto funktioniert (bis Cookie/Session
+ *    abläuft).
+ */
+
+// 1) Nach abgeschlossener Bestellung: Proben merken
+add_action( 'woocommerce_order_status_completed', 'sd_probe_merken' );
+function sd_probe_merken( $order_id ) {
+    $order = wc_get_order( $order_id );
+    $user_id = $order->get_user_id(); // 0 = Gast
+
+    foreach ( $order->get_items() as $item ) {
+        $product = $item->get_product();
+        if ( ! $product || ! $product->is_type( 'variation' ) ) continue;
+
+        $parent_id = $product->get_parent_id();
+        $attributes = $product->get_variation_attributes();
+
+        // Erkenne Probengrößen (Attribut-Wert enthält "ml", aber nicht "Flacon")
+        $ist_probe = false;
+        foreach ( $attributes as $wert ) {
+            if ( stripos( $wert, 'ml' ) !== false && stripos( $wert, 'flacon' ) === false ) {
+                $ist_probe = true;
+            }
+        }
+        if ( ! $ist_probe ) continue;
+
+        $betrag = $item->get_total(); // Nettobetrag der Position
+
+        $daten = [
+            'parent_id' => $parent_id,
+            'betrag'    => $betrag,
+            'zeit'      => time(),
+        ];
+
+        if ( $user_id ) {
+            $proben = get_user_meta( $user_id, 'sd_gekaufte_proben', true ) ?: [];
+            $proben[ $parent_id ] = $daten; // pro Duft nur die letzte Probe merken
+            update_user_meta( $user_id, 'sd_gekaufte_proben', $proben );
+        } else {
+            // Gast-Fallback: in WC-Session (bleibt bis Cookie abläuft, ca. 2 Wochen)
+            if ( WC()->session ) {
+                $proben = WC()->session->get( 'sd_gekaufte_proben', [] );
+                $proben[ $parent_id ] = $daten;
+                WC()->session->set( 'sd_gekaufte_proben', $proben );
+            }
+        }
+    }
+}
+
+// 2) Beim Hinzufügen zum Warenkorb: prüfen ob Flacon + Probe vorhanden
+add_action( 'woocommerce_before_calculate_totals', 'sd_probe_anrechnen' );
+function sd_probe_anrechnen( $cart ) {
+    if ( is_admin() && ! defined( 'DOING_AJAX' ) ) return;
+
+    $user_id = get_current_user_id();
+    $proben = $user_id
+        ? ( get_user_meta( $user_id, 'sd_gekaufte_proben', true ) ?: [] )
+        : ( WC()->session ? WC()->session->get( 'sd_gekaufte_proben', [] ) : [] );
+
+    if ( empty( $proben ) ) return;
+
+    foreach ( $cart->get_cart() as $cart_item_key => $cart_item ) {
+        $product = $cart_item['data'];
+        if ( ! $product->is_type( 'variation' ) ) continue;
+
+        $parent_id = $product->get_parent_id();
+        $attributes = $product->get_variation_attributes();
+
+        $ist_flacon = false;
+        foreach ( $attributes as $wert ) {
+            if ( stripos( $wert, 'flacon' ) !== false ) $ist_flacon = true;
+        }
+        if ( ! $ist_flacon ) continue;
+
+        if ( isset( $proben[ $parent_id ] ) ) {
+            $rabatt = floatval( $proben[ $parent_id ]['betrag'] );
+            $neuer_preis = max( $product->get_price() - $rabatt, 0 );
+            $product->set_price( $neuer_preis );
+
+            // Hinweistext im Warenkorb anzeigen
+            add_filter( 'woocommerce_get_item_data', function( $data ) use ( $rabatt ) {
+                $data[] = [
+                    'name'  => 'Probenanrechnung',
+                    'value' => '−' . wc_price( $rabatt ) . ' bereits gekaufte Probe',
+                ];
+                return $data;
+            } );
+        }
+    }
+}
+
+// 3) Nach erfolgreichem Kauf des Flacons: verbrauchte Probe aus Speicher löschen
+add_action( 'woocommerce_order_status_completed', 'sd_probe_verbrauchen', 20 );
+function sd_probe_verbrauchen( $order_id ) {
+    $order = wc_get_order( $order_id );
+    $user_id = $order->get_user_id();
+
+    foreach ( $order->get_items() as $item ) {
+        $product = $item->get_product();
+        if ( ! $product || ! $product->is_type( 'variation' ) ) continue;
+
+        $attributes = $product->get_variation_attributes();
+        $ist_flacon = false;
+        foreach ( $attributes as $wert ) {
+            if ( stripos( $wert, 'flacon' ) !== false ) $ist_flacon = true;
+        }
+        if ( ! $ist_flacon ) continue;
+
+        $parent_id = $product->get_parent_id();
+
+        if ( $user_id ) {
+            $proben = get_user_meta( $user_id, 'sd_gekaufte_proben', true ) ?: [];
+            unset( $proben[ $parent_id ] );
+            update_user_meta( $user_id, 'sd_gekaufte_proben', $proben );
+        } elseif ( WC()->session ) {
+            $proben = WC()->session->get( 'sd_gekaufte_proben', [] );
+            unset( $proben[ $parent_id ] );
+            WC()->session->set( 'sd_gekaufte_proben', $proben );
+        }
+    }
+}
+
+/**
+ * Wichtig für dich:
+ * - Die Variantennamen müssen "ml" (für Proben) bzw. "Flacon" enthalten,
+ *   z.B. Attributwerte "2ml", "5ml", "10ml", "Flacon 50ml" – sonst greift
+ *   die Erkennung nicht. Passe die Strings notfalls an deine genaue
+ *   Attribut-Benennung an.
+ * - Getestet werden sollte das Ganze zuerst mit 2-3 echten Produkten in
+ *   einer Staging-Umgebung, bevor es live geht.
+ */
