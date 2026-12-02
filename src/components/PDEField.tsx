@@ -69,6 +69,8 @@ export function PDEField({ onPatternEmerged, onStatsUpdate, onExcitationTriggere
     initializeField();
   }, []);
 
+  const lastStatsUpdateRef = useRef(0);
+
   // Compute numerical PDE step
   const stepPDE = () => {
     const r = psiRealRef.current;
@@ -139,7 +141,9 @@ export function PDEField({ onPatternEmerged, onStatsUpdate, onExcitationTriggere
     setEnergy(avgEnergy);
     setEntropy(avgEntropy);
 
-    if (onStatsUpdate) {
+    const now = Date.now();
+    if (onStatsUpdate && now - lastStatsUpdateRef.current > 500) {
+      lastStatsUpdateRef.current = now;
       onStatsUpdate(avgEnergy, avgEntropy);
     }
   };

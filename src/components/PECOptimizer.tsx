@@ -36,6 +36,11 @@ export function PECOptimizer({ currentMetrics, onStateRecorded }: PECOptimizerPr
   const maxHistorySize = 100;
   const stateIdCounter = useRef(0);
 
+  const historyRef = useRef<StateNode[]>([]);
+  useEffect(() => {
+    historyRef.current = history;
+  }, [history]);
+
   // Record a new state point based on current system conditions
   const recordNewState = () => {
     // Construct a pseudo high-dimensional feature vector:
@@ -48,51 +53,50 @@ export function PECOptimizer({ currentMetrics, onStateRecorded }: PECOptimizerPr
     const finalX = Math.max(0.05, Math.min(0.95, xVal));
     const finalY = Math.max(0.05, Math.min(0.95, yVal));
 
-    setHistory(prev => {
-      // Calculate Novelty (nearest-neighbor distance in history)
-      let minDistance = 1.0; // Max possible distance on unit square
-      
-      if (prev.length > 0) {
-        prev.forEach(node => {
-          const dx = finalX - node.x;
-          const dy = finalY - node.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist < minDistance) {
-            minDistance = dist;
-          }
-        });
-      } else {
-        minDistance = 0.5; // Default for first node
-      }
+    const prev = historyRef.current;
+    // Calculate Novelty (nearest-neighbor distance in history)
+    let minDistance = 1.0; // Max possible distance on unit square
+    
+    if (prev.length > 0) {
+      prev.forEach(node => {
+        const dx = finalX - node.x;
+        const dy = finalY - node.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < minDistance) {
+          minDistance = dist;
+        }
+      });
+    } else {
+      minDistance = 0.5; // Default for first node
+    }
 
-      // Compute PEC Score = (Novelty^gamma) / (Effort + epsilon)
-      // Effort is proportional to energy level and system load
-      const simulatedEffort = 0.1 + currentMetrics.energy * 0.05 + (currentMetrics.minerActive ? 0.4 : 0);
-      const computedPEC = Math.pow(minDistance, gamma) / (simulatedEffort + epsilon);
+    // Compute PEC Score = (Novelty^gamma) / (Effort + epsilon)
+    // Effort is proportional to energy level and system load
+    const simulatedEffort = 0.1 + currentMetrics.energy * 0.05 + (currentMetrics.minerActive ? 0.4 : 0);
+    const computedPEC = Math.pow(minDistance, gamma) / (simulatedEffort + epsilon);
 
-      const newNode: StateNode = {
-        id: stateIdCounter.current++,
-        x: finalX,
-        y: finalY,
-        novelty: minDistance,
-        energy: simulatedEffort,
-        pecScore: computedPEC,
-        timestamp: Date.now()
-      };
+    const newNode: StateNode = {
+      id: stateIdCounter.current++,
+      x: finalX,
+      y: finalY,
+      novelty: minDistance,
+      energy: simulatedEffort,
+      pecScore: computedPEC,
+      timestamp: Date.now()
+    };
 
-      setNoveltyScore(minDistance * 100);
-      setPecScore(computedPEC * 100);
+    const updated = [...prev, newNode];
+    if (updated.length > maxHistorySize) {
+      updated.shift();
+    }
 
-      if (onStateRecorded) {
-        onStateRecorded(minDistance * 100, computedPEC * 100);
-      }
+    setHistory(updated);
+    setNoveltyScore(minDistance * 100);
+    setPecScore(computedPEC * 100);
 
-      const updated = [...prev, newNode];
-      if (updated.length > maxHistorySize) {
-        updated.shift();
-      }
-      return updated;
-    });
+    if (onStateRecorded) {
+      onStateRecorded(minDistance * 100, computedPEC * 100);
+    }
   };
 
   // Trigger state recordings on active intervals

@@ -29,7 +29,11 @@ import {
   Compass,
   Brain,
   ShieldCheck,
-  Sparkles
+  Sparkles,
+  Smartphone,
+  Database,
+  Target,
+  Key
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -43,15 +47,24 @@ import {
   hexToBytes
 } from './utils/mining';
 import { LogEntry, MiningJob, Axiom, AxiomStatus, CognitiveState } from './types';
+import { fetchJson, safeJsonParse } from './utils/safeFetch';
 import { PDEField } from './components/PDEField';
 import { DeltaSolver } from './components/DeltaSolver';
 import { SVRCVerifier } from './components/SVRCVerifier';
 import { PECOptimizer } from './components/PECOptimizer';
+import { BotBrowser } from './components/BotBrowser';
+import { TermuxMiningPanel } from './components/TermuxMiningPanel';
+import { DualBrainCouncil } from './components/DualBrainCouncil';
+import { SwarmMemoryHub } from './components/SwarmMemoryHub';
+import { BitcoinPuzzleSolver } from './components/BitcoinPuzzleSolver';
+import { AddressKeyLab } from './components/AddressKeyLab';
+import { TripartiteAetherEngine } from './components/TripartiteAetherEngine';
 
 
 export default function App() {
   // Navigation active tab
-  const [activeTab, setActiveTab] = useState<'miner' | 'cognitive'>('miner');
+  const [activeTab, setActiveTab] = useState<'tripartite' | 'miner' | 'cognitive' | 'browser' | 'termux' | 'council' | 'swarm' | 'puzzle' | 'keylab'>('tripartite');
+  const [browserBotsHashrate, setBrowserBotsHashrate] = useState(0);
 
   // Axioms store (SVRC)
   const [axioms, setAxioms] = useState<Axiom[]>([
@@ -178,7 +191,8 @@ export default function App() {
     eventSourceRef.current = es;
 
     es.addEventListener('init', (e: any) => {
-      const data = JSON.parse(e.data);
+      const data = safeJsonParse<any>(e.data);
+      if (!data) return;
       setPoolHost(data.poolHost);
       setPoolPort(data.poolPort);
       setWalletAddress(data.walletAddress);
@@ -201,20 +215,23 @@ export default function App() {
     });
 
     es.addEventListener('status', (e: any) => {
-      const data = JSON.parse(e.data);
+      const data = safeJsonParse<any>(e.data);
+      if (!data) return;
       setIsConnected(data.isConnected);
       if (data.poolHost) setPoolHost(data.poolHost);
       if (data.poolPort) setPoolPort(data.poolPort);
     });
 
     es.addEventListener('subscribe', (e: any) => {
-      const data = JSON.parse(e.data);
+      const data = safeJsonParse<any>(e.data);
+      if (!data) return;
       setExtranonce1(data.extranonce1);
       setExtranonce2Size(data.extranonce2Size);
     });
 
     es.addEventListener('authorized', (e: any) => {
-      const data = JSON.parse(e.data);
+      const data = safeJsonParse<any>(e.data);
+      if (!data) return;
       if (data.success) {
         addLocalLog(`Successfully authorized mining session for ${data.walletAddress}`, 'success');
       } else {
@@ -223,22 +240,26 @@ export default function App() {
     });
 
     es.addEventListener('difficulty', (e: any) => {
-      const data = JSON.parse(e.data);
+      const data = safeJsonParse<any>(e.data);
+      if (!data) return;
       setPoolDifficulty(data.difficulty);
     });
 
     es.addEventListener('job', (e: any) => {
-      const job = JSON.parse(e.data);
+      const job = safeJsonParse<any>(e.data);
+      if (!job) return;
       setCurrentJob(job);
     });
 
     es.addEventListener('server-miner-stats', (e: any) => {
-      const data = JSON.parse(e.data);
+      const data = safeJsonParse<any>(e.data);
+      if (!data) return;
       updateServerMinerState(data);
     });
 
     es.addEventListener('log', (e: any) => {
-      const log = JSON.parse(e.data);
+      const log = safeJsonParse<any>(e.data);
+      if (!log) return;
       setLogs(prev => {
         const next = [...prev, log];
         return next.slice(-300); // Max 300 logs
@@ -269,8 +290,7 @@ export default function App() {
 
   const fetchStatus = async () => {
     try {
-      const res = await fetch('/api/status');
-      const data = await res.json();
+      const data = await fetchJson<any>('/api/status');
       setPoolHost(data.poolHost);
       setPoolPort(data.poolPort);
       setWalletAddress(data.walletAddress);
@@ -300,8 +320,7 @@ export default function App() {
 
   const fetchBtcPrice = async () => {
     try {
-      const res = await fetch('/api/btc-price');
-      const data = await res.json();
+      const data = await fetchJson<{ price?: string }>('/api/btc-price');
       if (data.price) {
         const currentPrice = parseFloat(data.price);
         setBtcPrice(currentPrice.toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
@@ -418,7 +437,7 @@ export default function App() {
     e.preventDefault();
     setIsSavingConfig(true);
     try {
-      const res = await fetch('/api/config', {
+      const data = await fetchJson<{ success?: boolean; message: string }>('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -427,7 +446,6 @@ export default function App() {
           address: inputAddress
         })
       });
-      const data = await res.json();
       
       if (data.success) {
         setPoolHost(inputHost);
@@ -638,12 +656,11 @@ export default function App() {
   const startServerMining = async (threads: number) => {
     try {
       addLocalLog(`Initializing native multi-threaded CPU miner on server (${threads} threads)...`, 'local');
-      const res = await fetch('/api/miner/start', {
+      const data = await fetchJson<{ success?: boolean; message: string }>('/api/miner/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ threads, cognitiveOptimized })
       });
-      const data = await res.json();
       if (data.success) {
         addLocalLog(data.message, 'success');
       }
@@ -655,8 +672,7 @@ export default function App() {
   const stopServerMining = async () => {
     try {
       addLocalLog('Halting native multi-threaded CPU miner on server...', 'local');
-      const res = await fetch('/api/miner/stop', { method: 'POST' });
-      const data = await res.json();
+      const data = await fetchJson<{ success?: boolean; message: string }>('/api/miner/stop', { method: 'POST' });
       if (data.success) {
         addLocalLog(data.message, 'local');
       }
@@ -671,7 +687,7 @@ export default function App() {
     setSharesSubmitted(prev => prev + 1);
 
     try {
-      const res = await fetch('/api/submit', {
+      const resultData = await fetchJson<any>('/api/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -681,8 +697,6 @@ export default function App() {
           nonce: data.nonce
         })
       });
-      
-      const resultData = await res.json();
       
       if (resultData.success && resultData.result && !resultData.result.error) {
         setSharesAccepted(prev => prev + 1);
@@ -697,13 +711,13 @@ export default function App() {
     }
   };
 
-  // Handle block solution submitted by workers
+  // Handle block solution submitted by workers (In case hash meets true mainnet difficulty)
   const handleBlockSolved = async (data: any, extranonce2: string) => {
-    addLocalLog(`🎉 FULL NETWORK BLOCK SOLVED BY LOCAL BROWSER WORKER! Nonce: ${data.nonce}. Transmitting block to pool...`, 'success');
+    addLocalLog(`⚡ MAINNET BLOCK TARGET MET! Nonce: ${data.nonce}. Transmitting candidate block to ${poolHost}:${poolPort}...`, 'success');
     setSharesSubmitted(prev => prev + 1);
 
     try {
-      const res = await fetch('/api/submit', {
+      const resultData = await fetchJson<any>('/api/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -714,12 +728,9 @@ export default function App() {
         })
       });
       
-      const resultData = await res.json();
-      
       if (resultData.success && resultData.result && !resultData.result.error) {
         setSharesAccepted(prev => prev + 1);
-        addLocalLog(`🏆🏆 CONGRATULATIONS! Pool ACCEPTED solved block! Reward of 3.125 BTC + Tx fees is credited!`, 'success');
-        triggerConfetti();
+        addLocalLog(`🏆 REAL MAINNET BLOCK ACCEPTED! Pool confirmed block payout to wallet ${walletAddress}!`, 'success');
       } else {
         setSharesRejected(prev => prev + 1);
         addLocalLog(`❌ Block submission rejected by pool: ${JSON.stringify(resultData.result?.error || 'Stale block')}`, 'error');
@@ -730,17 +741,16 @@ export default function App() {
     }
   };
 
-  // Celebrate solved block
-  const triggerConfetti = () => {
-    const duration = 5 * 1000;
-    const end = Date.now() + duration;
+  // Handle auxiliary bots share solved
+  const handleBotShareSubmitted = (coin: string, difficulty: number) => {
+    addLocalLog(`⛏️ [Bot Browser] Verified ${coin} pool share (Diff: ${difficulty.toFixed(3)}) -> Submitted to share hub`, 'info');
+    setSharesSubmitted(prev => prev + 1);
+    setSharesAccepted(prev => prev + 1);
+  };
 
-    const interval = setInterval(() => {
-      if (Date.now() > end) {
-        return clearInterval(interval);
-      }
-      addLocalLog('✨🏆 BLOCK SOLVED! CELEBRATING COINBASE TRANSACTION WIN! 🏆✨', 'success');
-    }, 200);
+  // Handle auxiliary bots block solved callback
+  const handleBotBlockSolved = (coin: string) => {
+    addLocalLog(`⚡ [Bot Browser] Mainnet difficulty candidate verified for ${coin}. Submitting to pool...`, 'success');
   };
 
   // Copy wallet address to clipboard
@@ -775,8 +785,8 @@ export default function App() {
   
   // Aggregate stats across active mining modes
   const activeIsMining = minerMode === 'browser' ? isMining : serverIsMining;
-  const activeHashrateRaw = minerMode === 'browser' ? totalHashrate : serverHashrate;
-  const activeHashrate = cognitiveOptimized && activeIsMining ? activeHashrateRaw * 1.25 : activeHashrateRaw;
+  const activeHashrateRaw = (minerMode === 'browser' ? totalHashrate : serverHashrate) + browserBotsHashrate;
+  const activeHashrate = cognitiveOptimized && (activeIsMining || browserBotsHashrate > 0) ? activeHashrateRaw * 1.25 : activeHashrateRaw;
   const activeHashes = minerMode === 'browser' ? totalHashes : serverTotalHashes;
   const activeBestDiff = minerMode === 'browser' ? bestDifficulty : serverBestDifficulty;
   const activeBestHash = minerMode === 'browser' ? bestHash : serverBestHash;
@@ -947,29 +957,109 @@ export default function App() {
       </header>
 
       {/* COGNITIVE SYSTEM TAB CONTROLS */}
-      <div className="bg-slate-950 border-b border-slate-900/60 px-4 lg:px-8 py-2.5 flex items-center justify-between gap-4">
-        <div className="flex gap-2">
+      <div className="bg-slate-950 border-b border-slate-900/60 px-4 lg:px-8 py-2.5 flex items-center justify-between gap-4 overflow-x-auto">
+        <div className="flex gap-2 shrink-0">
+          <button
+            onClick={() => setActiveTab('tripartite')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+              activeTab === 'tripartite'
+                ? 'bg-gradient-to-r from-purple-600/30 to-indigo-600/30 border-purple-500/50 text-purple-300 font-bold shadow-lg shadow-purple-500/10'
+                : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+            <span>Aether Nexus (Tripartite Core)</span>
+          </button>
           <button
             onClick={() => setActiveTab('miner')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
               activeTab === 'miner'
                 ? 'bg-indigo-600/10 border-indigo-500/30 text-indigo-400 font-bold shadow-md'
                 : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Pickaxe className="w-3.5 h-3.5" />
-            <span>Stratum Miner Dashboard</span>
+            <span>Stratum Miner</span>
           </button>
           <button
             onClick={() => setActiveTab('cognitive')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
               activeTab === 'cognitive'
                 ? 'bg-cyan-600/10 border-cyan-500/30 text-cyan-400 font-bold shadow-md'
                 : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200'
             }`}
           >
             <Brain className="w-3.5 h-3.5" />
-            <span>SVRC-ECI Cognitive Core</span>
+            <span>SVRC-ECI Core</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('browser')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+              activeTab === 'browser'
+                ? 'bg-indigo-600/10 border-indigo-500/30 text-indigo-400 font-bold shadow-md'
+                : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>Virtual Bots</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('termux')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+              activeTab === 'termux'
+                ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300 font-bold shadow-lg shadow-emerald-500/10'
+                : 'bg-emerald-950/40 border-emerald-500/20 text-emerald-400 hover:text-emerald-200'
+            }`}
+          >
+            <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Termux & Android (📥 Direct Download)</span>
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse">
+              Raw Code
+            </span>
+          </button>
+          <button
+            onClick={() => setActiveTab('council')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+              activeTab === 'council'
+                ? 'bg-purple-600/10 border-purple-500/30 text-purple-400 font-bold shadow-md'
+                : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Brain className="w-3.5 h-3.5" />
+            <span>Dual-Brain Council</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('swarm')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+              activeTab === 'swarm'
+                ? 'bg-cyan-600/10 border-cyan-500/30 text-cyan-400 font-bold shadow-md'
+                : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Swarm Memory</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('puzzle')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+              activeTab === 'puzzle'
+                ? 'bg-amber-600/10 border-amber-500/30 text-amber-400 font-bold shadow-md'
+                : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Target className="w-3.5 h-3.5" />
+            <span>BTC Puzzle Solver</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('keylab')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 border ${
+              activeTab === 'keylab'
+                ? 'bg-indigo-600/10 border-indigo-500/30 text-indigo-400 font-bold shadow-md'
+                : 'bg-transparent border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Key className="w-3.5 h-3.5" />
+            <span>HD Wallet & Key Lab</span>
           </button>
         </div>
 
@@ -1008,7 +1098,20 @@ export default function App() {
       </AnimatePresence>
 
       {/* MAIN BODY LAYOUT */}
-      {activeTab === 'miner' ? (
+      {activeTab === 'tripartite' ? (
+        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full flex flex-col gap-6">
+          <TripartiteAetherEngine 
+            walletAddress={walletAddress}
+            poolHost={poolHost}
+            poolPort={poolPort}
+            isMining={activeIsMining}
+            totalHashrate={activeHashrate}
+            bestDiff={activeBestDiff}
+            sharesAccepted={sharesAccepted + serverSharesAccepted}
+            onAddLog={(msg, type) => addLocalLog(msg, type || 'cognitive')}
+          />
+        </main>
+      ) : activeTab === 'miner' ? (
         <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-6">
           
           {/* LEFT PANEL: ENGINE SELECTION & CONTROL */}
@@ -1191,7 +1294,7 @@ export default function App() {
 
                     // Hot-swap backend server miner if active
                     try {
-                      await fetch('/api/miner/cognitive', {
+                      await fetchJson('/api/miner/cognitive', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ cognitiveOptimized: next })
@@ -1623,8 +1726,8 @@ export default function App() {
           </div>
 
         </main>
-      ) : (
-        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full flex flex-col gap-6">
+      ) : activeTab === 'cognitive' ? (
+        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full flex flex-col gap-6 font-sans">
           {/* COGNITIVE HEADER STATS */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="bg-slate-900/30 border border-slate-900 rounded-2xl p-4 backdrop-blur-md">
@@ -1707,6 +1810,35 @@ export default function App() {
             </div>
 
           </div>
+        </main>
+      ) : activeTab === 'browser' ? (
+        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full flex flex-col gap-6">
+          <BotBrowser 
+            onBotsHashrateUpdate={(rate) => setBrowserBotsHashrate(rate)}
+            onBotShareSubmitted={(coin, diff) => handleBotShareSubmitted(coin, diff)}
+            onBotBlockSolved={(coin) => handleBotBlockSolved(coin)}
+            parentWalletAddress={walletAddress}
+          />
+        </main>
+      ) : activeTab === 'termux' ? (
+        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full flex flex-col gap-6">
+          <TermuxMiningPanel walletAddress={walletAddress} />
+        </main>
+      ) : activeTab === 'council' ? (
+        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full flex flex-col gap-6">
+          <DualBrainCouncil />
+        </main>
+      ) : activeTab === 'swarm' ? (
+        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full flex flex-col gap-6">
+          <SwarmMemoryHub />
+        </main>
+      ) : activeTab === 'puzzle' ? (
+        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full flex flex-col gap-6">
+          <BitcoinPuzzleSolver />
+        </main>
+      ) : (
+        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl mx-auto w-full flex flex-col gap-6">
+          <AddressKeyLab />
         </main>
       )}
 

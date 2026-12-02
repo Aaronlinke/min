@@ -4,6 +4,7 @@ import net from 'net';
 import { createServer as createViteServer } from 'vite';
 import { Worker, isMainThread, parentPort, workerData } from 'worker_threads';
 import crypto from 'crypto';
+import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 
@@ -789,10 +790,79 @@ app.get('/api/btc-price', async (req, res) => {
     if (!response.ok) {
       throw new Error(`Binance returned code ${response.status}`);
     }
-    const data = await response.json();
+    const contentType = response.headers.get('content-type') || '';
+    const raw = await response.text();
+    if (!contentType.includes('application/json') && raw.trimStart().startsWith('<')) {
+      throw new Error('Upstream returned non-JSON response');
+    }
+    const data = JSON.parse(raw);
     res.json(data);
   } catch (err: any) {
     res.status(500).json({ error: err.message, price: '72500.00' });
+  }
+});
+
+// Direct File Download Endpoint for Uncensored Release Files & Master Bundles
+app.get('/api/download/:fileKey', (req, res) => {
+  const fileKey = req.params.fileKey;
+  
+  const allowedFiles: Record<string, string> = {
+    'mega-fusion': 'MEGA_FUSION_TERMUX_ALL_IN_ONE.sh',
+    'install-termux': 'install_termux_TERMUX.sh',
+    'production-release': 'PRODUCTION_RELEASE_FINAL.py',
+    'sqlite-installer': 'install_termux_SQLITE.sh',
+    'fusion-bundle': 'FUSION_KRAFT_BUNDEL_TERMUX_5_7_2026.json',
+    'svrc-snapshot': 'svrc-snapshot-2026-07-04-21-39-40.json',
+    'apk-installer': 'TERMUX_APK_INSTALLER_TERMUX.zip',
+    'synth-project': 'SYNTH_PROJECT_TERMUX.zip',
+    'architect-dump': 'ARCHITECT_DUMP_01.sh',
+  };
+
+  const filename = allowedFiles[fileKey];
+  if (!filename) {
+    return res.status(404).json({ error: 'Unknown file key requested' });
+  }
+  const filePath = path.join(process.cwd(), filename);
+
+  if (fs.existsSync(filePath)) {
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${path.basename(filename)}"`);
+    res.sendFile(filePath);
+  } else {
+    res.status(404).json({ error: 'Requested file not found on server' });
+  }
+});
+
+// Endpoint to inspect and retrieve raw text content for mobile copy/paste
+app.get('/api/raw-file/:fileKey', (req, res) => {
+  const fileKey = req.params.fileKey;
+  
+  const allowedFiles: Record<string, string> = {
+    'mega-fusion': 'MEGA_FUSION_TERMUX_ALL_IN_ONE.sh',
+    'install-termux': 'install_termux_TERMUX.sh',
+    'production-release': 'PRODUCTION_RELEASE_FINAL.py',
+    'sqlite-installer': 'install_termux_SQLITE.sh',
+    'fusion-bundle': 'FUSION_KRAFT_BUNDEL_TERMUX_5_7_2026.json',
+    'svrc-snapshot': 'svrc-snapshot-2026-07-04-21-39-40.json',
+    'architect-dump': 'ARCHITECT_DUMP_01.sh',
+  };
+
+  const filename = allowedFiles[fileKey];
+  if (!filename) {
+    return res.status(404).json({ error: 'Unknown file key requested' });
+  }
+  const filePath = path.join(process.cwd(), filename);
+
+  if (fs.existsSync(filePath)) {
+    try {
+      const content = fs.readFileSync(filePath, 'utf-8');
+      const stats = fs.statSync(filePath);
+      res.json({ filename, content, size: stats.size });
+    } catch (err: any) {
+      res.status(500).json({ error: 'Failed to read file: ' + err.message });
+    }
+  } else {
+    res.status(404).json({ error: 'Requested file not found on server' });
   }
 });
 
@@ -825,6 +895,16 @@ app.get('/api/stratum-stream', (req, res) => {
     sseClients = sseClients.filter((client) => client.id !== clientId);
     addLog(`Web monitoring session disconnected (Session ID: ${clientId})`, 'info');
   });
+});
+
+// Ensure unmatched /api/* routes and /api/* middleware errors always return JSON, never SPA HTML
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found' });
+});
+
+app.use('/api', (err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const status = typeof err?.status === 'number' ? err.status : 500;
+  res.status(status).json({ error: err?.message || 'Internal API error' });
 });
 
 // Initialize pool connection

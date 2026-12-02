@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Plus, Brain, Sparkles, AlertTriangle, Terminal, Cpu } from 'lucide-react';
 import { Axiom, AxiomStatus } from '../types';
+import { fetchJson } from '../utils/safeFetch';
 
 interface SVRCVerifierProps {
   axioms: Axiom[];
@@ -37,7 +38,7 @@ export function SVRCVerifier({ axioms, onAddAxiom, systemMetrics }: SVRCVerifier
     setAiResponse(null);
 
     try {
-      const response = await fetch('/api/gemini/analyze', {
+      const data = await fetchJson<{ analysis: string; derivedAxiom?: string | null }>('/api/gemini/analyze', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -48,13 +49,6 @@ export function SVRCVerifier({ axioms, onAddAxiom, systemMetrics }: SVRCVerifier
           axioms: axioms.map(a => a.formula),
         }),
       });
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error || 'Server error consulting Gemini Logical Oracle.');
-      }
-
-      const data = await response.json();
       
       setAiResponse(data.analysis);
       
